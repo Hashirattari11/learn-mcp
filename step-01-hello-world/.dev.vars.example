@@ -1,0 +1,2 @@
+# Step 01 needs no secrets. This file is a placeholder for later steps.
+# Copy to .dev.vars only if a step asks for local secrets. Never commit .dev.vars.
