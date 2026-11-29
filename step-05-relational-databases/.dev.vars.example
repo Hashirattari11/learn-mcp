@@ -1,0 +1,11 @@
+# Copy to .dev.vars and fill with your own local values. NEVER commit .dev.vars.
+# Neon pooled connection string for the step-05 branch, e.g.
+# postgresql://user:password@ep-xxxx-pooler.<region>.aws.neon.tech/neondb?sslmode=require
+NEON_URL=replace-with-your-neon-pooled-connection-string
+
+# The company (organization) id of your own signed-in account, used by db:seed.
+SEED_ORG_ID=replace-with-your-organization-id
+
+BETTER_AUTH_SECRET=replace-with-a-long-random-secret
+BETTER_AUTH_URL=http://localhost:8787
+MCP_RESOURCE_URL=http://localhost:8787/mcp
