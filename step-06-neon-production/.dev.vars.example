@@ -1,0 +1,10 @@
+# Copy to .dev.vars and fill with your own local values. NEVER commit .dev.vars.
+# Development Neon branch connection string (step-06-dev), using the connector role.
+DEV_NEON_URL=replace-with-your-step-06-dev-connection-string
+
+BETTER_AUTH_SECRET=replace-with-a-long-random-secret
+BETTER_AUTH_URL=http://localhost:8787
+MCP_RESOURCE_URL=http://localhost:8787/mcp
+
+# Non-secret placeholder so Wrangler can emulate the Hyperdrive binding locally.
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgres://placeholder:placeholder@localhost:5432/neondb
