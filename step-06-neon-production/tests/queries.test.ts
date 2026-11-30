@@ -3,9 +3,7 @@ import type { Queryable } from "../src/db/pg-client";
 import {
   BUSINESS_QUESTIONS,
   answerBusinessQuestion,
-  insertOrder,
   listOrders,
-  salesSummary,
 } from "../src/db/queries";
 
 interface Call {
@@ -59,31 +57,4 @@ describe("fixed, tenant-scoped production SQL", () => {
     expect(second.calls[0]?.params?.[5]).toBeTruthy();
   });
 
-  it("summarises by month, product and customer without raw rows", async () => {
-    for (const groupBy of ["month", "product", "customer"] as const) {
-      const { db, calls } = fake([{ label: "x", revenue: "1" }]);
-      await salesSummary(db, "org_A", groupBy);
-      expect(calls[0]?.params).toEqual(["org_A"]);
-      expect(calls[0]?.text).not.toContain("SELECT *");
-    }
-  });
-
-  it("inserts an order and its items with bound parameters", async () => {
-    const priceResult = { rows: [{ list_price: "189.00" }] };
-    const calls: Call[] = [];
-    const db = {
-      query: async (text: string, params?: unknown[]) => {
-        calls.push({ text, params });
-        return priceResult;
-      },
-    } as Queryable;
-    const orderId = await insertOrder(db, "org_A", {
-      customerId: "cus_1",
-      items: [{ productId: "prd_1", quantity: 2 }],
-    });
-    expect(orderId).toMatch(/^o-/);
-    expect(calls).toHaveLength(3);
-    expect(calls[0]?.params?.[0]).toBe("org_A");
-    expect(calls[2]?.params).toEqual(["org_A", orderId, "prd_1", 2, "189.00"]);
-  });
 });

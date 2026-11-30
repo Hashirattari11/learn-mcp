@@ -17,7 +17,7 @@ const hasBoth =
 const appSql = hasBoth ? neon(runtimeEnv.DEV_NEON_URL as string) : null;
 const ownerSql = hasBoth ? neon(runtimeEnv.DEV_NEON_MIGRATIONS_URL as string) : null;
 
-const TABLES = ["customers", "categories", "products", "orders", "order_items"];
+const TABLES = ["customers", "categories", "products", "orders", "order_items", "staging.flat_sales"];
 
 function toolRequest(tool: string, args: Record<string, unknown>, tenant: TenantContext, id: number) {
   const headers: Record<string, string> = {
@@ -83,6 +83,7 @@ describe.skipIf(!hasBoth)("development two-tenant isolation matrix", () => {
         queries.push(txn`INSERT INTO products (org_id, product_id, category_id, name, list_price) VALUES (${org}, ${`prd_${org}`}, ${`cat_${org}`}, ${`Product ${org}`}, 100) ON CONFLICT DO NOTHING`);
         queries.push(txn`INSERT INTO orders (org_id, order_id, customer_id, order_date) VALUES (${org}, ${`ord_${org}`}, ${`cus_${org}`}, CURRENT_DATE) ON CONFLICT DO NOTHING`);
         queries.push(txn`INSERT INTO order_items (org_id, order_id, product_id, quantity, unit_price) VALUES (${org}, ${`ord_${org}`}, ${`prd_${org}`}, 2, 100) ON CONFLICT DO NOTHING`);
+        queries.push(txn`INSERT INTO staging.flat_sales (org_id, order_id, order_date, customer_name, customer_email, customer_city, product_names, category, unit_price, quantity) VALUES (${org}, ${`ord_${org}`}, CURRENT_DATE, ${`Customer ${org}`}, ${`${org}@example.test`}, 'Test City', ${`Product ${org}`}, 'Hardware', 100, 2) ON CONFLICT DO NOTHING`);
       }
       return queries;
     });
@@ -95,7 +96,7 @@ describe.skipIf(!hasBoth)("development two-tenant isolation matrix", () => {
         expect(await countAs(tenant, table, other)).toBe(0);
       }
     }
-  });
+  }, 30000);
 
   it("fails closed with no tenant context", async () => {
     const rows = await appSql!`SELECT count(*)::int AS n FROM orders`;

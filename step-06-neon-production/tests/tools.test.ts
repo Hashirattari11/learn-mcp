@@ -1,7 +1,6 @@
 import { createMcpHandler } from "agents/mcp/server";
 import { describe, expect, it } from "vitest";
 import { createServer } from "../src/server";
-import { BUSINESS_QUESTIONS } from "../src/db/queries";
 import type { TenantContext } from "../src/tenant";
 
 const tenant: TenantContext = { orgId: "org_A", userId: "user_1", role: "admin" };
@@ -73,7 +72,11 @@ describe("Step 06 tool surface", () => {
       inputSchema?: { properties?: Record<string, { enum?: string[] }> };
     }>;
     const question = tools.find((tool) => tool.name === "answer_business_question");
-    expect(question?.inputSchema?.properties?.question?.enum).toEqual([...BUSINESS_QUESTIONS]);
+    expect(question?.inputSchema?.properties?.question?.enum).toEqual([
+      "monthly_revenue", "top_products", "best_customers", "sales_by_category",
+      "order_count_by_month", "average_order_value", "customer_cities",
+      "product_revenue", "orders_in_date_range", "revenue_by_customer",
+    ]);
 
     const create = tools.find((tool) => tool.name === "create_order");
     expect(create?.inputSchema?.properties?.items).toBeDefined();
