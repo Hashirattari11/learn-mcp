@@ -37,7 +37,12 @@ Hyperdrive query caching is **off**: its cache does not include the per-transact
 
 1. **Neon**: create branch `step-06` from your `step-05` branch, then a child branch `step-06-dev` from `step-06`.
 2. **Roles**: run `db/roles.sql` in the Neon SQL Editor on **both** branches, after replacing the two password placeholders with passwords you generate. Do not send them to me.
-3. **Local env**: write `DEV_NEON_URL=<step-06-dev connection string for stockroom_connector>` into the gitignored `.dev.vars`, plus the existing auth variables.
+3. **Local env**: write into the gitignored `.dev.vars`:
+   ```
+   DEV_NEON_URL=<step-06-dev connection string for stockroom_connector>
+   DEV_NEON_MIGRATIONS_URL=<step-06-dev connection string for stockroom_owner>
+   ```
+   The app always uses the connector role; `npm run db:migrate` and `npm run db:seed` use the owner role only. Keep the existing auth variables; never paste secrets in chat.
 4. **Cloudflare Hyperdrive**: after `npx wrangler login`, run
    ```
    npx wrangler hyperdrive create learn-mcp-step-06 --connection-string="<step-06 connection string for stockroom_connector, NON-pooled>" --caching-disabled

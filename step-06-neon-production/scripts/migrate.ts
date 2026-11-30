@@ -2,10 +2,11 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { neon } from "@neondatabase/serverless";
 
-const url = process.env.DEV_NEON_URL ?? process.env.NEON_URL;
+// Migrations MUST run as stockroom_owner, never as the connector role.
+const url = process.env.DEV_NEON_MIGRATIONS_URL ?? process.env.NEON_URL;
 if (!url) {
   throw new Error(
-    "DEV_NEON_URL is not set. Put your step-06-dev connection string in .dev.vars (gitignored) and run: npm run db:migrate",
+    "DEV_NEON_MIGRATIONS_URL is not set. Put the step-06-dev connection string using stockroom_owner in .dev.vars (gitignored) and run: npm run db:migrate",
   );
 }
 
