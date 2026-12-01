@@ -20,9 +20,9 @@
 
 ## Cloudflare resources
 - Worker: `learn-mcp-step-08` (https://learn-mcp-step-08.hashirattari73.workers.dev)
-- Version: `e5748fcc-477a-4267-8732-fdc5409d5a27`
+- Version: `40681bb2-6861-4d09-bb33-05b8c119910a`
 - Hyperdrive: `2ead488fdc4e4a9dbe418c178d13e5bf` (learn-mcp-step-08, points to step-08 Neon branch, caching disabled)
-- D1: shared `learn-mcp-step-04-auth` (95d44192-3b68-4fcb-89a8-e7e0a07ec155)
+- D1: `learn-mcp-step-08-auth` (f88055c5-5ceb-4c1d-9b09-e340135deaec), step-08 isolated auth DB to avoid shared-JWKS secret coupling
 - KV: shared `26850e96b6044b87b0d5117ba24d7eda`
 - AI binding: Workers AI
 - Secrets set: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `MCP_RESOURCE_URL`
@@ -38,11 +38,19 @@
 - `npm test`: PASS (11 files, 44 tests)
 - `npm run eval:retrieval` (TEST_EMBEDDER=1): PASS — found_in_top3 10/10 (100%), abstentions 2/2 (100%), threshold 0.3
 - Live smoke (unauthenticated): `GET /` 200; `POST /mcp` 401 with WWW-Authenticate + CORS; `OPTIONS /mcp` 204; `GET /.well-known/oauth-protected-resource/mcp` 200
-- Live authenticated MCP tool discovery/OAuth token: **BLOCKED** (see below)
-
-## Blockers
-- **BETTER_AUTH_SECRET mismatch (production):** token endpoint returns 500 with BetterAuthError "Failed to decrypt private key..." because the shared D1 JWKS was encrypted with the production Better Auth secret, but the secret set on `learn-mcp-step-08` was taken from local `.dev.vars` and does not match. Fix: set the correct production `BETTER_AUTH_SECRET` on worker `learn-mcp-step-08` (same value as step-07 production). Do **not** clean up JWKS or disable private key encryption in shared D1.
-- **Claude Desktop / ChatGPT interactive verification:** not performed in this environment. Do not claim client compatibility without actual client test.
+- Live authenticated MCP tool discovery/OAuth token: **PASS** (signup/consent/token 200; tools/list 14 incl search_sales_policy,find_products,add_policy_document; list_my_companies 200; search_sales_policy abstain on empty org; add_policy_document admin ok 2 passages; search after add returned 2 passages)
 
 ## Step 07 safety
 - Step 07 Worker, Hyperdrive, branches, and resources not modified. Step 08 uses separate Worker name and separate Hyperdrive.
+
+
+
+## E2E verification (2026-12-01)
+- OAuth: register 201, signup 200, consent 200, token 200
+- tools/list: 14 tools, includes search_sales_policy/find_products/add_policy_document
+- list_my_companies: 200 (1 company)
+- search_sales_policy (empty org): 200, abstained=true
+- add_policy_document (admin): 200, ok, 2 passages
+- search_sales_policy (after add): 200, abstained=false, 2 passages
+- Claude Desktop / ChatGPT UI: NOT TESTED in this environment
+

@@ -19,8 +19,8 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "learn-mcp-step-04-auth",
-      "database_id": "95d44192-3b68-4fcb-89a8-e7e0a07ec155"
+      "database_name": "learn-mcp-step-08-auth",
+      "database_id": "f88055c5-5ceb-4c1d-9b09-e340135deaec"
     }
   ],
   "hyperdrive": [
