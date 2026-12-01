@@ -38,7 +38,21 @@ input{display:block;width:100%;padding:.6rem;margin:.4rem 0 1rem}button{padding:
 <button type="button" onclick="submitForm('sign-in/email','Sign in')">Sign in</button>
 <button type="button" onclick="submitForm('sign-up/email','Create account')">Create account</button></form>
 <p id="msg"></p><script>
-const oauthQuery = new URL(location.href).searchParams.get('oauth_query') || '';
+function buildOAuthQuery(search){
+  const params = new URLSearchParams(search);
+  const existing = params.get('oauth_query');
+  if (existing) return existing;
+  if (!params.has('sig')) return '';
+  const names = params.getAll('ba_param');
+  if (!names.length) return '';
+  const signed = new Set(names);
+  const out = new URLSearchParams();
+  for (const [k,v] of params.entries()) {
+    if (k === 'sig' || k === 'ba_param' || signed.has(k)) out.append(k,v);
+  }
+  return out.toString();
+}
+const oauthQuery = buildOAuthQuery(location.search);
 function show(text, success){
   const el=document.getElementById('msg');
   el.textContent=text;
@@ -93,7 +107,21 @@ function consentPage(): Response {
 Only approve apps you recognise.</p>
 <button onclick="consent(true)">Allow</button><button onclick="consent(false)">Deny</button>
 <p id="msg"></p><script>
-const oauthQuery = new URL(location.href).searchParams.get('oauth_query') || '';
+function buildOAuthQuery(search){
+  const params = new URLSearchParams(search);
+  const existing = params.get('oauth_query');
+  if (existing) return existing;
+  if (!params.has('sig')) return '';
+  const names = params.getAll('ba_param');
+  if (!names.length) return '';
+  const signed = new Set(names);
+  const out = new URLSearchParams();
+  for (const [k,v] of params.entries()) {
+    if (k === 'sig' || k === 'ba_param' || signed.has(k)) out.append(k,v);
+  }
+  return out.toString();
+}
+const oauthQuery = buildOAuthQuery(location.search);
 async function consent(accept){
   const res=await fetch('/api/auth/oauth2/consent',{method:'POST',headers:{'content-type':'application/json'},
     body:JSON.stringify({accept,oauth_query:oauthQuery})});
