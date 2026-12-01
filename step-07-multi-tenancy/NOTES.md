@@ -88,6 +88,12 @@
 - **Content (source-of-truth only):** Step 07 name/description, multi-tenant MCP explanation, company data isolation (tenant context from verified token, RLS `org_id = current_setting('app.tenant_id', true)`, no org/user tool inputs), existing OAuth authentication, company settings (KV cache `org:<orgId>:settings`), member invite/remove, admin-only permissions, all 11 actual registered MCP tool names, actual deployed MCP endpoint, production deployment status.
 - **UI:** clean responsive layout, copy-MCP-endpoint button, no dashboard/login/pricing/unrelated sections.
 
+## Production fix — MCP CORS/preflight (ChatGPT connector compatibility)
+- **Issue reported:** ChatGPT "Authorization with my server failed..." (ofid_826e06e97da95a53) when connecting to Step 07 MCP endpoint.
+- **Diagnosis (read-only):** `OPTIONS /mcp` returned **405** with no CORS headers; `POST /mcp` 401 lacked `Access-Control-Allow-Origin`. Browser-based MCP connectors (ChatGPT) require preflight/CORS.
+- **Fix (minimal, MCP path only):** added `OPTIONS /mcp` → **204** with CORS headers; added CORS headers (`Access-Control-Allow-Origin: *`, allow methods/headers, expose `WWW-Authenticate`/MCP session headers) to all `/mcp` responses (401/405/success). No auth, DB, tool, or secret changes.
+- **Verified (version 0571a802-a117-4976-8e76-90714efded6c):** OPTIONS 204 + CORS; unauth POST 401 + `WWW-Authenticate` + CORS; GET 405 + CORS; OAuth discovery 200; authenticated `tools/list` 200 with same 11 tools. Typecheck PASS; tests 32/32 PASS.
+
 ## Post-homepage verification (production, version ebed86f7-3ad4-415f-9e70-90c9c7c79b39)
 
 | Check | Actual result | Verdict |
@@ -114,5 +120,5 @@
 - **Homepage:** PASS (`GET /` 200, factual Step 07 content, copy endpoint button, no MCP/auth/DB behavior changes).
 - **Live homepage:** `https://learn-mcp-step-07.hashirattari73.workers.dev/`
 - **Live MCP endpoint:** `https://learn-mcp-step-07.hashirattari73.workers.dev/mcp`
-- **Deployed version:** `ebed86f7-3ad4-415f-9e70-90c9c7c79b39`
+- **Deployed version:** `0571a802-a117-4976-8e76-90714efded6c` (includes MCP CORS/preflight fix for browser-based connectors)
 - **Step 07 is complete for dev + production deployment verification, with manual client-connection/screenshots/submission tasks remaining.**

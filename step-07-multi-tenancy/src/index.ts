@@ -112,6 +112,23 @@ function forbidden(message: string): Response {
   );
 }
 
+function withMcpCors(response: Response): Response {
+  const headers = new Headers(response.headers);
+  headers.set("Access-Control-Allow-Origin", "*");
+  headers.set("Access-Control-Allow-Methods", "POST, OPTIONS");
+  headers.set(
+    "Access-Control-Allow-Headers",
+    "Authorization, Content-Type, Accept, MCP-Protocol-Version, Mcp-Protocol-Version, MCP-Session-Id, Mcp-Session-Id, Last-Event-ID",
+  );
+  headers.set("Access-Control-Expose-Headers", "WWW-Authenticate, MCP-Session-Id, Mcp-Session-Id");
+  headers.set("Access-Control-Max-Age", "86400");
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 export default {
   async fetch(request: Request, passedEnv: unknown, ctx: ExecutionContext): Promise<Response> {
     const authEnv = (passedEnv && (passedEnv as AuthEnv).DB
@@ -136,22 +153,25 @@ export default {
     if (path === "/consent") return consentPage();
 
     if (path === "/mcp") {
+      if (request.method === "OPTIONS") {
+        return withMcpCors(new Response(null, { status: 204 }));
+      }
       if (request.method !== "POST") {
-        return new Response(null, { status: 405, headers: { allow: "POST" } });
+        return withMcpCors(new Response(null, { status: 405, headers: { allow: "POST, OPTIONS" } }));
       }
       const protectedRoute = requireMcpAuth(
         auth,
         async (req, claims) => {
           const userId = typeof claims.sub === "string" ? claims.sub : undefined;
-          if (userId === undefined) return forbidden("403 Forbidden: token has no subject");
+          if (userId === undefined) return withMcpCors(forbidden("403 Forbidden: token has no subject"));
 
           // Membership and current role are re-read on every request.
           const tenant = await resolveTenant(authEnv.DB, userId);
-          if (tenant === null) return forbidden("403 Forbidden: no company membership for this user");
+          if (tenant === null) return withMcpCors(forbidden("403 Forbidden: no company membership for this user"));
 
           const token = req.headers.get("authorization")?.replace(/^Bearer /i, "") ?? "";
           const scopes = typeof claims.scope === "string" ? claims.scope.split(/\s+/) : [];
-          return handler.fetch(req, {
+          const mcpResponse = await handler.fetch(req, {
             authInfo: {
               token,
               clientId: typeof claims.azp === "string" ? claims.azp : "oauth-client",
@@ -159,6 +179,7 @@ export default {
               extra: { tenant },
             },
           });
+          return withMcpCors(mcpResponse);
         },
         {
           resource: authEnv.MCP_RESOURCE_URL,
@@ -166,7 +187,7 @@ export default {
           challengeScopes: ["openid", "profile", "offline_access", "mcp:read"],
         },
       );
-      return protectedRoute(request);
+      return withMcpCors(await protectedRoute(request));
     }
 
     return new Response("Not found", { status: 404 });
