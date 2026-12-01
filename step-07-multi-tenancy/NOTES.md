@@ -56,13 +56,38 @@
 - `step-07-multi-tenancy/worker-configuration.d.ts` (generated)
 
 ## Remaining blockers
-- **None for Step 07 dev verification.** Production Hyperdrive/DB/secrets/migrate/deploy remain intentionally out of scope.
-- Optional hardening already applied on step7-dev: tenants/company_settings policies scoped to stockroom roles (no PUBLIC).
+- **None for Step 07 dev verification.** Production deployment was executed in a later authorized phase (see below).
+- Optional/future: enterprise `HYPERDRIVE_ENTERPRISE` binding (not configured; no enterprise tenant), seed production demo data if needed, Claude Desktop/ChatGPT live connection screenshots, submission form.
+
+## Production deployment (authorized, Step 07 resources only)
+- **Worker:** `learn-mcp-step-07` (workers.dev)
+- **URL:** `https://learn-mcp-step-07.hashirattari73.workers.dev`
+- **MCP endpoint:** `https://learn-mcp-step-07.hashirattari73.workers.dev/mcp`
+- **Deployed version ID:** `20cc6ec4-88a9-4d9e-931a-5241e2247f2e` (created 2026-12-01T07:35:02.309Z, source: version_upload; confirmed via `wrangler versions view` and latest deployment)
+- **Bindings/secrets (confirmed):** KV `26850e96b6044b87b0d5117ba24d7eda`, D1 `95d44192-3b68-4fcb-89a8-e7e0a07ec155`, Hyperdrive `8f514b1831124295b2b38b1f0771bd3b` (caching disabled); secrets `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `MCP_RESOURCE_URL` present.
+- **Neon:** step7 branch `br-cool-dust-be0ohyzk` (from step6, not primary/default), backup `br-wild-sun-bexkr98i`; migrations 001–007 applied; RLS ENABLE+FORCE on 11 tables; policies scoped to `stockroom_connector, stockroom_owner` (no PUBLIC); roles NOBYPASSRLS.
+- **D1:** Better Auth tables (15) applied to `learn-mcp-step-04-auth`.
+
+## Production endpoint verification (read-only, 2026-12-01)
+
+| Check | Method | Actual result | Expected | Verdict |
+|---|---|---:|---|---|
+| MCP endpoint (browser-style GET) | `GET /mcp` | **405 Method Not Allowed**, `Allow: POST`, empty body | 405 / POST-only | **PASS (expected)** |
+| Unauthenticated MCP initialize | `POST /mcp` with JSON-RPC `initialize` | **401 Unauthorized** | 401 | **PASS** |
+| Auth challenge | `WWW-Authenticate` on 401 | `Bearer resource_metadata="https://learn-mcp-step-07.hashirattari73.workers.dev/.well-known/oauth-protected-resource/mcp", scope="openid profile offline_access mcp:read"` | valid Bearer challenge | **PASS** |
+| OAuth protected resource | `GET /.well-known/oauth-protected-resource` | **200** | 200 | **PASS** |
+| OAuth protected resource (MCP) | `GET /.well-known/oauth-protected-resource/mcp` | **200** | 200 | **PASS** |
+| OAuth authorization server | `GET /api/auth/.well-known/oauth-authorization-server` | **200** | 200 | **PASS** |
+| OpenID configuration | `GET /api/auth/.well-known/openid-configuration` | **200** | 200 | **PASS** |
+
+**Wrangler tail inspection (read-only):** Inspected captured `wrangler tail learn-mcp-step-07` output. Observed tail keep-alive reconnect warnings (`Tail connection lost... keep-alive ping within 10000ms`) — recorded as a **monitoring/connection issue**, not a Worker exception. Captured request event: `GET /mcp`, `scriptName: learn-mcp-step-07`, `scriptVersion.id: 20cc6ec4-88a9-4d9e-931a-5241e2247f2e`, `outcome: ok`, `exceptions: []`, `logs: []`, `diagnosticsChannelEvents: []`. **No Worker exceptions or unexpected application errors observed in captured events.** Log verification is limited to captured tail output; no full long-running tail session was maintained.
 
 ## Final status
-- **Database status:** step7-dev ready; migrations 001–007 applied.
+- **Database status:** step7-dev ready (001–007); step7 production branch ready (001–007), backup created.
 - **RLS and permissions status:** PASS (RLS enabled+forced, policies scoped, no PUBLIC, connector grants least-privilege, roles NOBYPASSRLS).
-- **Live test results:** 9/9 PASS.
+- **Live test results:** 9/9 PASS (step7-dev).
 - **Local/complete test results:** 32/32 PASS, 0 failed, 0 skipped.
 - **Typecheck:** PASS.
-- **Step 07 is genuinely complete for dev verification. PRODUCTION PENDING (deploy/secrets/Hyperdrive/prod migrations intentionally not done).**
+- **Production deployment:** PASS (Worker deployed, bindings/secrets configured, OAuth/MCP smoke checks pass).
+- **Production endpoint verification:** PASS (GET 405 expected; unauth POST 401 with valid WWW-Authenticate; OAuth discovery 200; deployed version confirmed; no Worker exceptions in captured tail logs).
+- **Step 07 is complete for dev + production deployment verification, with manual client-connection/screenshots/submission tasks remaining.**
