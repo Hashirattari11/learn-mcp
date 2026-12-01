@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "learn-mcp-step-03",
+  "name": "stockroom-step-03-mcp",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-27",
   "observability": {
@@ -9,8 +9,8 @@
   "kv_namespaces": [
     {
       "binding": "NOTES",
-      "id": "REPLACE_WITH_YOUR_NOTES_NAMESPACE_ID",
-      "preview_id": "REPLACE_WITH_YOUR_NOTES_PREVIEW_NAMESPACE_ID"
+      "id": "f97a4f3a184f4f7e896f1dbecc968cf0",
+      "preview_id": "f97a4f3a184f4f7e896f1dbecc968cf0"
     }
   ]
 }

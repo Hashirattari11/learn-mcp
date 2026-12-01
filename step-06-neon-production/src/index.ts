@@ -139,6 +139,10 @@ export default {
       return auth.handler(request);
     }
 
+    if (path === "/favicon.ico") {
+      return new Response(null, { status: 204 });
+    }
+
     if (path === "/") {
       const session = await auth.api.getSession({ headers: request.headers });
       return homePage(session?.user?.email);

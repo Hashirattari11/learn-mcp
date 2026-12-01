@@ -230,4 +230,61 @@ describe("Step 04: Better Auth and D1", () => {
     );
     expect(afterPromotion.result?.isError).toBeUndefined();
   });
+
+  it("rebuilds oauth_query from the signed authorize redirect", async () => {
+    // Better Auth redirects to /sign-in with signed params directly in the
+    // query string, not in an oauth_query param. The page must forward them
+    // whole or the OAuth flow silently drops back to /.
+    const ctx = createExecutionContext();
+    const response = await worker.fetch(
+      new Request("http://localhost:8787/sign-in?response_type=code&client_id=abc&sig=signed", {
+        headers: { host: "localhost:8787" },
+      }),
+      env,
+      ctx,
+    );
+    await waitOnExecutionContext(ctx);
+    const html = await response.text();
+    expect(html).toContain("params.get('oauth_query') || params.toString()");
+  });
+
+  it("navigates to Better Auth's url, shows server errors and supports sign-out", async () => {
+    const ctx = createExecutionContext();
+    const response = await worker.fetch(
+      new Request("http://localhost:8787/sign-in"),
+      env,
+      ctx,
+    );
+    await waitOnExecutionContext(ctx);
+    const html = await response.text();
+
+    // `redirect` is a boolean; using it as a URL navigated to /true and broke
+    // the browser OAuth flow.
+    expect(html).toContain("location.href=data.url||'/'");
+    expect(html).not.toContain("location.href=data.redirect");
+    expect(html).toContain("data.message||data.code");
+    expect(html).toContain("fetch('/api/auth/sign-out',{method:'POST',credentials:'include'})");
+  });
+
+  it("reports a missing account as INVALID_EMAIL_OR_PASSWORD, not a server error", async () => {
+    await ensureMigrated();
+    const response = await auth.handler(
+      new Request("http://localhost:8787/api/auth/sign-in/email", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: new URL(testEnv.BETTER_AUTH_URL).origin,
+        },
+        body: JSON.stringify({
+          email: `missing-${Date.now()}@example.test`,
+          password: "Passw0rd!Step04",
+          name: "x",
+        }),
+      }),
+    );
+    expect(response.status).toBe(401);
+    const body = (await response.json()) as { code?: string; message?: string };
+    expect(body.code).toBe("INVALID_EMAIL_OR_PASSWORD");
+    expect(body.message).toBeTruthy();
+  });
 });

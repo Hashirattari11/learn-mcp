@@ -32,12 +32,8 @@ function fail(message: string): ToolResponse {
 /** All business tools share this wrapper: one company per transaction. */
 function withTenant(env: DbEnv, ctx: TenantContext) {
   return async <T>(fn: (tx: Queryable) => Promise<T>): Promise<T> => {
-    const client = await createClient(env);
-    try {
-      return await forTenant(client, ctx.orgId, fn);
-    } finally {
-      await client.end();
-    }
+    const client = createClient(env);
+    return forTenant(client, ctx.orgId, fn);
   };
 }
 

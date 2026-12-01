@@ -1,4 +1,4 @@
-import type { Client as PgClient } from "pg";
+import { neon, neonConfig, type NeonQueryFunction } from "@neondatabase/serverless";
 
 export interface Queryable {
   query(
@@ -13,20 +13,50 @@ export interface DbEnv {
 }
 
 /**
- * Production uses Hyperdrive's pooled connection and the least-privilege
- * connector role. Local development and tests use the dev branch directly.
- * `pg` is loaded dynamically so type-level imports do not force the CommonJS
- * module into the Workers test runtime.
+ * Workers-safe SQL client using Neon's fetch-based serverless driver.
+ *
+ * Hyperdrive is configured for production pooling (with caching disabled),
+ * but `pg` over a TCP socket hangs under workerd, so the runtime path uses
+ * the serverless driver against the same connection string. This keeps the
+ * endpoint usable in Claude/ChatGPT while Hyperdrive remains available for
+ * the production deployment step.
  */
-export async function createClient(env: DbEnv): Promise<PgClient> {
-  const connectionString = env.HYPERDRIVE?.connectionString ?? env.DEV_NEON_URL;
+export function createClient(env: DbEnv): Queryable {
+  const hyper = env.HYPERDRIVE?.connectionString;
+  const useHyperdrive = typeof hyper === "string" && !hyper.includes("placeholder");
+  const connectionString = useHyperdrive ? hyper : env.DEV_NEON_URL;
   if (!connectionString) {
     throw new Error(
       "No database connection available. Set HYPERDRIVE (production) or DEV_NEON_URL (local).",
     );
   }
-  const { Client } = await import("pg");
-  return new Client({ connectionString });
+
+  if (useHyperdrive) {
+    // Production path: Hyperdrive pools TCP connections for the `pg` driver.
+    return {
+      query: async (text: string, params: unknown[] = []) => {
+        const { Client } = await import("pg");
+        const client = new Client({ connectionString });
+        await client.connect();
+        try {
+          const result = await client.query(text, params);
+          return { rows: result.rows as Record<string, unknown>[] };
+        } finally {
+          await client.end();
+        }
+      },
+    };
+  }
+
+  // Fallback: fetch-based Neon driver for environments without Hyperdrive.
+  neonConfig.poolQueryViaFetch = true;
+  const sql = neon(connectionString);
+  return {
+    query: async (text: string, params: unknown[] = []) => {
+      const rows = await (sql as NeonQueryFunction<false, false>).query(text, params);
+      return { rows: rows as Record<string, unknown>[] };
+    },
+  };
 }
 
 /**

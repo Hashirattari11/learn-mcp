@@ -10,6 +10,7 @@ interface RpcResponse {
   result?: {
     content?: Array<{ type: string; text?: string }>;
     structuredContent?: Record<string, unknown>;
+    isError?: boolean;
   };
   error?: { code: number; message: string };
 }
@@ -98,6 +99,41 @@ describe("stateless MCP server", () => {
       // module-level McpServer could return another caller's name here.
       expect(text).toBe(`Hello, ${names[index]}! Welcome to Stockroom.`);
     }
+  });
+
+  it("returns the current time for a valid timezone", async () => {
+    const response = await call(
+      toolCall("get_time", { timezone: "Asia/Karachi" }, 100),
+    );
+
+    expect(response.ok).toBe(true);
+    const payload = await readRpc(response);
+    expect(payload.result?.isError).toBeUndefined();
+    expect(payload.result?.structuredContent?.timezone).toBe("Asia/Karachi");
+    expect(payload.result?.content?.[0]?.text).toContain("Current time in Asia/Karachi");
+  });
+
+  it("ignores leading and trailing whitespace around a timezone", async () => {
+    const response = await call(
+      toolCall("get_time", { timezone: "  Europe/London  " }, 101),
+    );
+
+    expect(response.ok).toBe(true);
+    const payload = await readRpc(response);
+    expect(payload.result?.isError).toBeUndefined();
+    expect(payload.result?.structuredContent?.timezone).toBe("Europe/London");
+    expect(payload.result?.content?.[0]?.text).toContain("Current time in Europe/London");
+  });
+
+  it("treats a whitespace-only timezone as omitted and uses UTC", async () => {
+    const response = await call(
+      toolCall("get_time", { timezone: "   " }, 102),
+    );
+
+    expect(response.ok).toBe(true);
+    const payload = await readRpc(response);
+    expect(payload.result?.isError).toBeUndefined();
+    expect(payload.result?.structuredContent?.timezone).toBe("UTC");
   });
 
   it("returns a recoverable error for an unknown timezone", async () => {

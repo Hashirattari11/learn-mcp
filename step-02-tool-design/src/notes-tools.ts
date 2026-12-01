@@ -157,7 +157,19 @@ export function registerNotesTools(server: McpServer): void {
           `Note ${parsed.data.id} was not found. Use list_notes to find valid note IDs.`,
         );
       }
-      return ok(`Note ${note.id} (${note.tag}): ${note.title}`, { note });
+      // Clients may render only the text content, so the summary must carry
+      // the full note too, exactly as the tool description promises.
+      return ok(
+        [
+          `Note ${note.id}`,
+          `Title: ${note.title}`,
+          `Tag: ${note.tag}`,
+          `Body: ${note.body}`,
+          `Created: ${note.createdAt}`,
+          `Updated: ${note.updatedAt}`,
+        ].join("\n"),
+        { note },
+      );
     },
   );
 

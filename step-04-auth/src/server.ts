@@ -1,4 +1,5 @@
 import { McpServer } from "@modelcontextprotocol/server";
+import { registerHelloTools } from "./hello-tools";
 import { registerNotesPrompt } from "./notes-prompt";
 import { registerNotesResources } from "./notes-resources";
 import { registerNotesTools } from "./notes-tools";
@@ -13,10 +14,11 @@ export function createServer(ctx: TenantContext, db: D1Database): McpServer {
     { name: "stockroom-step-04", version: "1.0.0" },
     {
       instructions:
-        "This signed-in server manages account notes. list_notes, get_note, create_note and delete_note are scoped to your user and company. Only admins may call list_company_members. note:// resources are chosen by the host; summarize_notes is chosen by the user.",
+        "This signed-in server manages account notes and small utilities. Tools: greet, get_time, list_notes, get_note, create_note, delete_note (notes are scoped to your user and company), list_company_members (admins only). Resources: note://{id}. Prompts: summarize_notes.",
     },
   );
 
+  registerHelloTools(server);
   registerNotesTools(server, ctx, db);
   registerNotesResources(server, ctx);
   registerNotesPrompt(server);

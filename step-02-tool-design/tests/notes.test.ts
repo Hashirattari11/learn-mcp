@@ -162,6 +162,25 @@ describe("Step 02 notes toolset", () => {
     expect(textOf(read)).toContain(created.id);
   });
 
+  it("get_note puts the body and timestamps in the text summary too", async () => {
+    const created = await createNote(
+      "Full note summary",
+      "Body that clients must see in text content.",
+      "sales",
+    );
+
+    const read = await call(toolCall("get_note", { id: created.id }));
+    expect(isFailure(read)).toBe(false);
+
+    const summary = textOf(read);
+    expect(summary).toContain(created.id);
+    expect(summary).toContain("Full note summary");
+    expect(summary).toContain("sales");
+    expect(summary).toContain("Body that clients must see in text content.");
+    expect(summary).toContain(created.createdAt);
+    expect(summary).toContain(created.updatedAt);
+  });
+
   it("lists notes with a structured result and a short text summary", async () => {
     const created = await createNote("Follow up Lahore Traders", "Send the updated catalogue.", "follow_up");
 

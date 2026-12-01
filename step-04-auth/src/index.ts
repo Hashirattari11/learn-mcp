@@ -8,21 +8,74 @@ function signInPage(): Response {
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <title>Stockroom sign in</title><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>body{font-family:system-ui,sans-serif;max-width:28rem;margin:4rem auto;padding:1rem}
-input{display:block;width:100%;padding:.6rem;margin:.4rem 0 1rem}button{padding:.6rem 1rem;margin-right:.5rem}</style></head>
-<body><h1>Stockroom notes</h1><p>Sign in to connect your account notes.</p>
-<form id="f"><label>Email<input name="email" type="email" required></label>
-<label>Password<input name="password" type="password" required></label>
-<button type="button" onclick="submitForm('sign-in/email')">Sign in</button>
-<button type="button" onclick="submitForm('sign-up/email')">Create account</button></form>
+input{display:block;width:100%;padding:.6rem;margin:.4rem 0 1rem}button{padding:.6rem 1rem;margin-right:.5rem}
+.row{display:flex;gap:.5rem;align-items:center;margin-bottom:1rem}a{color:#1b7f3a;cursor:pointer}</style></head>
+<body><h1>Stockroom notes</h1><p>Sign in or create an account to connect your notes.</p>
+
+<div id="signin-view">
+  <h2>Sign in</h2>
+  <form id="signin-form">
+    <label>Email<input id="signin-email" name="email" type="email" required></label>
+    <label>Password<input id="signin-password" name="password" type="password" required></label>
+    <div class="row"><button type="button" onclick="togglePassword('signin-password',this)">Show</button></div>
+  </form>
+  <button type="button" onclick="submitSignIn()">Sign in</button>
+  <button type="button" onclick="signOut()">Sign out</button>
+  <p>Don't have an account? <a onclick="showSignUp()">Create account</a></p>
+</div>
+
+<div id="signup-view" style="display:none">
+  <h2>Create account</h2>
+  <form id="signup-form">
+    <label>Full Name<input id="signup-name" name="name" type="text" required></label>
+    <label>Email<input id="signup-email" name="email" type="email" required></label>
+    <label>Password<input id="signup-password" name="password" type="password" required></label>
+    <div class="row"><button type="button" onclick="togglePassword('signup-password',this)">Show</button></div>
+  </form>
+  <button type="button" onclick="submitSignUp()">Create account</button>
+  <p>Already have an account? <a onclick="showSignIn()">Sign in</a></p>
+</div>
+
 <p id="msg"></p><script>
-const oauthQuery = new URL(location.href).searchParams.get('oauth_query') || '';
-async function submitForm(action){
-  const form=document.getElementById('f'); const email=form.email.value; const password=form.password.value;
-  const res=await fetch('/api/auth/'+action,{method:'POST',headers:{'content-type':'application/json'},
-    body:JSON.stringify({email,name:email.split('@')[0],password,oauth_query:oauthQuery})});
-  if(!res.ok){document.getElementById('msg').textContent='Sign-in failed. Check your details.';return;}
+const params = new URL(location.href).searchParams;
+const oauthQuery = params.get('oauth_query') || params.toString();
+function showSignUp(){document.getElementById('signin-view').style.display='none';document.getElementById('signup-view').style.display='';message('',false);}
+function showSignIn(){document.getElementById('signup-view').style.display='none';document.getElementById('signin-view').style.display='';message('',false);}
+function message(text,isError){const el=document.getElementById('msg');el.textContent=text;el.style.color=isError?'#b00020':'#1b7f3a';}
+function togglePassword(id,btn){const input=document.getElementById(id);if(input.type==='password'){input.type='text';btn.textContent='Hide';}else{input.type='password';btn.textContent='Show';}}
+function validEmail(e){return /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(e);}
+async function submitSignIn(){
+  const email=document.getElementById('signin-email').value.trim();
+  const password=document.getElementById('signin-password').value;
+  if(!email||!password){message('Email and password are required.',true);return;}
+  if(!validEmail(email)){message('Enter a valid email address.',true);return;}
+  message('Signing in...',false);
+  const res=await fetch('/api/auth/sign-in/email',{method:'POST',credentials:'include',headers:{'content-type':'application/json'},
+    body:JSON.stringify({email,password,oauth_query:oauthQuery})});
   const data=await res.json().catch(()=>({}));
-  location.href=data.redirect||data.url||'/';
+  if(!res.ok){message(data.message||data.code||'Sign in failed. Check your details.',true);return;}
+  message('Signed in successfully!',false);
+  setTimeout(()=>{location.href=data.url||'/';},400);
+}
+async function submitSignUp(){
+  const name=document.getElementById('signup-name').value.trim();
+  const email=document.getElementById('signup-email').value.trim();
+  const password=document.getElementById('signup-password').value;
+  if(!name||!email||!password){message('Full name, email and password are required.',true);return;}
+  if(!validEmail(email)){message('Enter a valid email address.',true);return;}
+  if(password.length<8){message('Password must be at least 8 characters.',true);return;}
+  message('Creating account...',false);
+  const res=await fetch('/api/auth/sign-up/email',{method:'POST',credentials:'include',headers:{'content-type':'application/json'},
+    body:JSON.stringify({name,email,password,oauth_query:oauthQuery})});
+  const data=await res.json().catch(()=>({}));
+  if(!res.ok){message(data.message||data.code||'Account creation failed. Check your details.',true);return;}
+  message('Account created successfully!',false);
+  setTimeout(()=>{location.href=data.url||'/';},400);
+}
+async function signOut(){
+  const res=await fetch('/api/auth/sign-out',{method:'POST',credentials:'include'});
+  if(res.ok){message('Signed out.',false);location.href='/sign-in';}
+  else message('Sign out failed.',true);
 }
 </script></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } });
@@ -36,13 +89,16 @@ function consentPage(): Response {
 Only approve apps you recognise.</p>
 <button onclick="consent(true)">Allow</button><button onclick="consent(false)">Deny</button>
 <p id="msg"></p><script>
-const oauthQuery = new URL(location.href).searchParams.get('oauth_query') || '';
+const params = new URL(location.href).searchParams;
+const oauthQuery = params.get('oauth_query') || params.toString();
+function message(text,isError){const el=document.getElementById('msg');el.textContent=text;el.style.color=isError?'#b00020':'#1b7f3a';}
 async function consent(accept){
-  const res=await fetch('/api/auth/oauth2/consent',{method:'POST',headers:{'content-type':'application/json'},
+  const res=await fetch('/api/auth/oauth2/consent',{method:'POST',credentials:'include',headers:{'content-type':'application/json'},
     body:JSON.stringify({accept,oauth_query:oauthQuery})});
-  if(!res.ok){document.getElementById('msg').textContent='Could not complete consent.';return;}
   const data=await res.json().catch(()=>({}));
-  location.href=data.url||'/';
+  if(!res.ok){message(data.message||data.code||'Could not complete consent.',true);return;}
+  message(accept?'Approved. Redirecting...':'Denied.',false);
+  setTimeout(()=>{location.href=data.url||'/';},200);
 }
 </script></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } });
@@ -63,11 +119,12 @@ export default {
     const auth = createAuth(authEnv);
     const path = new URL(request.url).pathname;
 
-    // Better Auth owns sign-in, sign-up, OAuth and all discovery metadata.
     if (path === "/api/auth" || path.startsWith("/api/auth/") || path.startsWith("/.well-known/")) {
       return auth.handler(request);
     }
 
+    if (path === "/favicon.ico") return new Response(null, { status: 204 });
+    if (path === "/") return Response.redirect(new URL("/sign-in", request.url).toString(), 302);
     if (path === "/sign-in") return signInPage();
     if (path === "/consent") return consentPage();
 
@@ -81,7 +138,6 @@ export default {
           const userId = typeof claims.sub === "string" ? claims.sub : undefined;
           if (userId === undefined) return forbidden("403 Forbidden: token has no subject");
 
-          // Membership and current role are re-read on every request.
           const tenant = await resolveTenant(authEnv.DB, userId);
           if (tenant === null) return forbidden("403 Forbidden: no company membership for this user");
 

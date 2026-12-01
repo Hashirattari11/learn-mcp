@@ -56,15 +56,15 @@ export function createServer(): McpServer {
     {
       title: "Get the current time",
       description:
-        "Return the current date and time. Pass an IANA timezone such as Asia/Karachi or Europe/London; omit it to use UTC. Use this when the user asks what time it is or for the current date.",
+        "Return the current date and time. Pass an IANA timezone such as Asia/Karachi or Europe/London; omit it to use UTC. Leading and trailing whitespace is ignored. Use this when the user asks what time it is or for the current date.",
       inputSchema: {
         timezone: z
           .string()
-          .min(1)
+          .trim()
           .max(64)
           .optional()
           .describe(
-            "Optional IANA timezone name, for example 'Asia/Karachi'. Defaults to UTC.",
+            "Optional IANA timezone name, for example 'Asia/Karachi'. Whitespace is ignored; an empty value means UTC.",
           ),
       },
       outputSchema: {
@@ -79,7 +79,9 @@ export function createServer(): McpServer {
       },
     },
     async ({ timezone }) => {
-      const zone = timezone ?? "UTC";
+      // Trim again in the handler: a value can arrive from a client that does
+      // not honour the schema's trim, and an empty value means "omit it".
+      const zone = timezone?.trim() || "UTC";
 
       // An unknown timezone is a recoverable tool error, not a thrown
       // exception, so the model can retry with a valid value.
