@@ -94,6 +94,12 @@
 - **Fix (minimal, MCP path only):** added `OPTIONS /mcp` → **204** with CORS headers; added CORS headers (`Access-Control-Allow-Origin: *`, allow methods/headers, expose `WWW-Authenticate`/MCP session headers) to all `/mcp` responses (401/405/success). No auth, DB, tool, or secret changes.
 - **Verified (version 0571a802-a117-4976-8e76-90714efded6c):** OPTIONS 204 + CORS; unauth POST 401 + `WWW-Authenticate` + CORS; GET 405 + CORS; OAuth discovery 200; authenticated `tools/list` 200 with same 11 tools. Typecheck PASS; tests 32/32 PASS.
 
+## Production fix — OAuth consent oauth_query extraction (Claude connector)
+- **Issue reported:** Claude connect to Step 07 failed with repeated `POST /api/auth/oauth2/consent` 400.
+- **Root cause:** Custom sign-in/consent pages read `oauth_query` from `?oauth_query=` URL param, but Better Auth OAuth provider uses signed URL params (`sig`, `ba_param`, ...). Pages sent empty/invalid `oauth_query`, so sign-in did not continue OAuth flow and consent was rejected.
+- **Fix (minimal, auth UI pages only):** added `buildOAuthQuery(location.search)` to extract signed oauth query (compatible with `@better-auth/oauth-provider` client behavior) in both sign-in and consent pages; no auth/DB/tool/secret changes.
+- **Verified (version 082fe216-6858-4ea2-9bca-99f7792b27ea):** browser-like authorize 302 -> sign-in signed params -> signup with oauth_query -> consent 200 redirect -> token 200 -> `tools/list` 200 with 11 tools. Typecheck PASS; tests 32/32 PASS.
+
 ## Post-homepage verification (production, version ebed86f7-3ad4-415f-9e70-90c9c7c79b39)
 
 | Check | Actual result | Verdict |
@@ -120,5 +126,5 @@
 - **Homepage:** PASS (`GET /` 200, factual Step 07 content, copy endpoint button, no MCP/auth/DB behavior changes).
 - **Live homepage:** `https://learn-mcp-step-07.hashirattari73.workers.dev/`
 - **Live MCP endpoint:** `https://learn-mcp-step-07.hashirattari73.workers.dev/mcp`
-- **Deployed version:** `0571a802-a117-4976-8e76-90714efded6c` (includes MCP CORS/preflight fix for browser-based connectors)
+- **Deployed version:** `082fe216-6858-4ea2-9bca-99f7792b27ea` (includes MCP CORS/preflight fix + OAuth consent oauth_query fix)
 - **Step 07 is complete for dev + production deployment verification, with manual client-connection/screenshots/submission tasks remaining.**
