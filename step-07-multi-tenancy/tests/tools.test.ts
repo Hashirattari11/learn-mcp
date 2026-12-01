@@ -88,4 +88,80 @@ describe("Step 07 tool surface", () => {
     const create = tools.find((tool) => tool.name === "create_order");
     expect(create?.inputSchema?.properties?.items).toBeDefined();
   });
+
+  it("includes membership details in list_my_companies text content", async () => {
+    const db = {
+      prepare: (sql: string) => {
+        const stmt = {
+          bind: (..._args: unknown[]) => stmt,
+          all: async () => ({
+            results: sql.includes('FROM "organization"')
+              ? [{ id: "org_123", name: "Acme Co", slug: "acme", role: "admin" }]
+              : [],
+          }),
+          first: async () => null,
+        };
+        return stmt;
+      },
+    } as unknown as D1Database;
+
+    const env = { DEV_NEON_URL: "postgres://placeholder", DB: db };
+    const s = createServer(tenant, env as any);
+    const h = createMcpHandler(() => s);
+
+    const response = await h.fetch(
+      new Request("http://localhost:8787/mcp", {
+        method: "POST",
+        headers: {
+          host: "localhost:8787",
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-method": "tools/call",
+          "mcp-name": "list_my_companies",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 2,
+          method: "tools/call",
+          params: {
+            name: "list_my_companies",
+            arguments: {},
+            _meta: {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientInfo": { name: "test", version: "1.0.0" },
+              "io.modelcontextprotocol/clientCapabilities": {},
+            },
+          },
+        }),
+      }),
+      {
+        authInfo: {
+          token: "test",
+          clientId: "test",
+          scopes: ["mcp:read"],
+          extra: { tenant },
+        },
+      },
+    );
+
+    const contentType = response.headers.get("content-type") ?? "";
+    const body = await response.text();
+    const payload = contentType.includes("application/json")
+      ? JSON.parse(body)
+      : JSON.parse(body.split(/\r?\n/).filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trim()).at(-1) ?? "{}");
+
+    const text = payload.result?.content?.[0]?.text ?? "";
+    expect(text).toContain("1 company.");
+    expect(text).toContain("org_123");
+    expect(text).toContain("Acme Co");
+    expect(text).toContain("acme");
+    expect(text).toContain("admin");
+    expect(payload.result?.structuredContent?.result?.[0]).toMatchObject({
+      orgId: "org_123",
+      name: "Acme Co",
+      slug: "acme",
+      role: "admin",
+    });
+  });
 });

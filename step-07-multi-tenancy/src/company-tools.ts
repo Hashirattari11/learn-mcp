@@ -11,7 +11,10 @@ type ToolResponse = {
 };
 
 function ok(summary: string, data: Record<string, unknown>): ToolResponse {
-  return { content: [{ type: "text", text: summary }], structuredContent: data };
+  const payload = data.result !== undefined ? data.result : data;
+  const detail = JSON.stringify(payload, null, 2);
+  const text = detail && detail !== "{}" && detail !== "[]" ? `${summary}\n${detail}` : summary;
+  return { content: [{ type: "text", text }], structuredContent: data };
 }
 
 function fail(message: string): ToolResponse {
