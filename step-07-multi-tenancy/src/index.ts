@@ -2,6 +2,7 @@ import { requireMcpAuth } from "@better-auth/mcp";
 import { env as workerEnv } from "cloudflare:workers";
 import { createAuth, type AuthEnv } from "./auth";
 import { handler } from "./handler";
+import { homepageHtml } from "./homepage";
 import { resolveTenant } from "./tenant";
 
 type Auth = ReturnType<typeof createAuth>;
@@ -25,21 +26,6 @@ async function signOut(){
   location.href='/sign-in';
 }
 </script>`;
-
-/** A real destination after sign-up/sign-in, instead of a 404 at `/`. */
-function homePage(email: string | undefined): Response {
-  const body = email
-    ? `<h1>You're signed in</h1>
-<p>Signed in as <strong>${escapeHtml(email)}</strong>.</p>
-<p>Your company and notes are ready. You can close this page and return to your AI client.</p>
-<button type="button" onclick="signOut()">Sign out</button>${signOutScript}`
-    : `<h1>Stockroom sales</h1><p>You are not signed in.</p>
-<p><a href="/sign-in">Sign in or create an account</a></p>`;
-  return htmlResponse(`<!doctype html><html lang="en"><head><meta charset="utf-8">
-<title>Stockroom sales</title><meta name="viewport" content="width=device-width,initial-scale=1">
-<style>body{font-family:system-ui,sans-serif;max-width:28rem;margin:4rem auto;padding:1rem}
-button{padding:.6rem 1rem}</style></head><body>${body}</body></html>`);
-}
 
 function signInForm(): Response {
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -144,8 +130,7 @@ export default {
     }
 
     if (path === "/") {
-      const session = await auth.api.getSession({ headers: request.headers });
-      return homePage(session?.user?.email);
+      return htmlResponse(homepageHtml());
     }
     if (path === "/sign-in") return signInPage(request, auth);
     if (path === "/consent") return consentPage();

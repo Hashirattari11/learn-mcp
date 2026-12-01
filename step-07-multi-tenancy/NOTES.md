@@ -82,6 +82,27 @@
 
 **Wrangler tail inspection (read-only):** Inspected captured `wrangler tail learn-mcp-step-07` output. Observed tail keep-alive reconnect warnings (`Tail connection lost... keep-alive ping within 10000ms`) — recorded as a **monitoring/connection issue**, not a Worker exception. Captured request event: `GET /mcp`, `scriptName: learn-mcp-step-07`, `scriptVersion.id: 20cc6ec4-88a9-4d9e-931a-5241e2247f2e`, `outcome: ok`, `exceptions: []`, `logs: []`, `diagnosticsChannelEvents: []`. **No Worker exceptions or unexpected application errors observed in captured events.** Log verification is limited to captured tail output; no full long-running tail session was maintained.
 
+## Homepage (additive, no MCP/auth/DB behavior changes)
+- **Route:** `GET /` returns a public homepage (HTTP 200, `text/html; charset=utf-8`).
+- **Implementation:** `src/homepage.ts` (static, factual content based on existing Step 07 implementation) + `src/index.ts` route wired to `homepageHtml()`. No changes to `/mcp`, `/api/auth/*`, `/.well-known/*`, `/sign-in`, `/consent`, OAuth, DB, RLS, secrets, or Cloudflare resource IDs.
+- **Content (source-of-truth only):** Step 07 name/description, multi-tenant MCP explanation, company data isolation (tenant context from verified token, RLS `org_id = current_setting('app.tenant_id', true)`, no org/user tool inputs), existing OAuth authentication, company settings (KV cache `org:<orgId>:settings`), member invite/remove, admin-only permissions, all 11 actual registered MCP tool names, actual deployed MCP endpoint, production deployment status.
+- **UI:** clean responsive layout, copy-MCP-endpoint button, no dashboard/login/pricing/unrelated sections.
+
+## Post-homepage verification (production, version ebed86f7-3ad4-415f-9e70-90c9c7c79b39)
+
+| Check | Actual result | Verdict |
+|---|---|---|
+| `GET /` | **200**, HTML contains Step 07 title, tool names, endpoint, copy button | PASS |
+| `GET /mcp` | **405**, `Allow: POST` | PASS (expected, unchanged) |
+| Unauth `POST /mcp` initialize | **401**, body includes `missing authorization header` | PASS (unchanged) |
+| `GET /.well-known/oauth-protected-resource` | **200** | PASS |
+| `GET /.well-known/oauth-protected-resource/mcp` | **200** | PASS |
+| `GET /api/auth/.well-known/oauth-authorization-server` | **200** | PASS |
+| `GET /api/auth/.well-known/openid-configuration` | **200** | PASS |
+| Authenticated `tools/list` (OAuth flow) | **200**, 11 tools: `describe_schema, answer_business_question, compare_designs, list_orders, get_sales_summary, create_order, list_my_companies, get_company_settings, update_company_settings, invite_member, remove_member` | PASS |
+| `npm run typecheck` | PASS | PASS |
+| `npm test` | 8 files passed, 32 tests passed, 0 failed | PASS |
+
 ## Final status
 - **Database status:** step7-dev ready (001–007); step7 production branch ready (001–007), backup created.
 - **RLS and permissions status:** PASS (RLS enabled+forced, policies scoped, no PUBLIC, connector grants least-privilege, roles NOBYPASSRLS).
@@ -89,5 +110,9 @@
 - **Local/complete test results:** 32/32 PASS, 0 failed, 0 skipped.
 - **Typecheck:** PASS.
 - **Production deployment:** PASS (Worker deployed, bindings/secrets configured, OAuth/MCP smoke checks pass).
-- **Production endpoint verification:** PASS (GET 405 expected; unauth POST 401 with valid WWW-Authenticate; OAuth discovery 200; deployed version confirmed; no Worker exceptions in captured tail logs).
+- **Production endpoint verification:** PASS (GET 405 expected; unauth POST 401; OAuth discovery 200; tools/list returns same 11 tools).
+- **Homepage:** PASS (`GET /` 200, factual Step 07 content, copy endpoint button, no MCP/auth/DB behavior changes).
+- **Live homepage:** `https://learn-mcp-step-07.hashirattari73.workers.dev/`
+- **Live MCP endpoint:** `https://learn-mcp-step-07.hashirattari73.workers.dev/mcp`
+- **Deployed version:** `ebed86f7-3ad4-415f-9e70-90c9c7c79b39`
 - **Step 07 is complete for dev + production deployment verification, with manual client-connection/screenshots/submission tasks remaining.**
