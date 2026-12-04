@@ -1,0 +1,92 @@
+[
+  {
+    "id": 1,
+    "intent": "Executive KPI overview",
+    "prompt": "How are we doing this month? Give me a dashboard snapshot.",
+    "expectedTool": "get_dashboard_snapshot",
+    "expectedSkill": "monthly-sales-review",
+    "expectedWidget": "kpi-card",
+    "dataSource": "Neon (orders/order_items/products/customers) via tenant-scoped SQL"
+  },
+  {
+    "id": 2,
+    "intent": "Sales trend chart",
+    "prompt": "Show monthly sales revenue as a chart.",
+    "expectedTool": "get_sales_summary",
+    "expectedSkill": null,
+    "expectedWidget": "sales-chart",
+    "dataSource": "Neon sales summary (grouped by month)"
+  },
+  {
+    "id": 3,
+    "intent": "Browse orders table",
+    "prompt": "List recent orders and show them in a table.",
+    "expectedTool": "list_orders",
+    "expectedSkill": null,
+    "expectedWidget": "orders-table",
+    "dataSource": "Neon orders list (tenant-scoped, paged)"
+  },
+  {
+    "id": 4,
+    "intent": "Create order form",
+    "prompt": "I need to create a new order for a customer.",
+    "expectedTool": "create_order",
+    "expectedSkill": null,
+    "expectedWidget": "order-form",
+    "dataSource": "Neon customers/products for form; order write to Neon"
+  },
+  {
+    "id": 5,
+    "intent": "Draft order review",
+    "prompt": "Show my current draft order.",
+    "expectedTool": "view_draft",
+    "expectedSkill": null,
+    "expectedWidget": "report",
+    "dataSource": "Durable Object USER_STATE (per-user draft)"
+  },
+  {
+    "id": 6,
+    "intent": "CSV import status",
+    "prompt": "What is the status of my latest CSV import?",
+    "expectedTool": "get_import_status",
+    "expectedSkill": null,
+    "expectedWidget": "report",
+    "dataSource": "Neon imports/import_row_failures + queue-driven processing status"
+  },
+  {
+    "id": 7,
+    "intent": "Async report/workflow status",
+    "prompt": "Check the status of sales report run abc123.",
+    "expectedTool": "get_report_status",
+    "expectedSkill": null,
+    "expectedWidget": "report",
+    "dataSource": "Neon reports table + Cloudflare Workflow instance status"
+  },
+  {
+    "id": 8,
+    "intent": "Top products KPI",
+    "prompt": "Which product is our top seller? Show the KPI card.",
+    "expectedTool": "get_dashboard_snapshot",
+    "expectedSkill": null,
+    "expectedWidget": "kpi-card",
+    "dataSource": "Neon aggregated order_items/products"
+  },
+  {
+    "id": 9,
+    "intent": "Monthly sales review (skill)",
+    "prompt": "Run the monthly sales review for this company.",
+    "expectedTool": "get_sales_summary",
+    "expectedSkill": "monthly-sales-review",
+    "expectedWidget": "sales-chart",
+    "dataSource": "Neon sales summary; skill composes get_sales_summary/get_dashboard_snapshot"
+  },
+  {
+    "id": 10,
+    "intent": "Company/report context",
+    "prompt": "Give me a report-style summary of company settings and current sales position.",
+    "expectedTool": "get_company_settings",
+    "expectedSkill": null,
+    "expectedWidget": "report",
+    "dataSource": "Neon/D1 company settings (tenant-scoped) + report composition"
+  }
+]

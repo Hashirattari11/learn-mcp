@@ -1,0 +1,120 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-21",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-27",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1
+  },
+  "ai": {
+    "binding": "AI"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "KV",
+      "id": "REPLACE_WITH_STEP21_KV_ID"
+    }
+  ],
+  "queues": {
+    "producers": [
+      {
+        "binding": "ORDER_EVENTS",
+        "queue": "step21-order-events"
+      }
+    ],
+    "consumers": [
+      {
+        "queue": "step21-order-events",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5,
+        "max_retries": 3,
+        "dead_letter_queue": "step21-order-events-dlq"
+      }
+    ]
+  },
+  "workflows": [
+    {
+      "name": "stockroom-step21-inventory-report",
+      "binding": "SALES_REPORT_WORKFLOW",
+      "class_name": "SalesReportWorkflow"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "USER_STATE",
+        "class_name": "UserState"
+      },
+      {
+        "name": "COMPANY_USAGE",
+        "class_name": "CompanyUsage"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["UserState"]
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": ["CompanyUsage"]
+    }
+  ],
+  "env": {
+    "staging": {
+      "name": "learn-mcp-step-21-staging",
+      "observability": {
+        "enabled": true,
+        "head_sampling_rate": 1
+      },
+      "ai": {
+        "binding": "AI"
+      },
+      "kv_namespaces": [
+        {
+          "binding": "KV",
+          "id": "de01eff19dd147e088360de78a483df3"
+        }
+      ],
+      "queues": {
+        "producers": [
+          {
+            "binding": "ORDER_EVENTS",
+            "queue": "step21-staging-order-events"
+          }
+        ],
+        "consumers": [
+          {
+            "queue": "step21-staging-order-events",
+            "max_batch_size": 10,
+            "max_batch_timeout": 5,
+            "max_retries": 3,
+            "dead_letter_queue": "step21-staging-order-events-dlq"
+          }
+        ]
+      },
+      "workflows": [
+        {
+          "name": "stockroom-step21-inventory-report-staging",
+          "binding": "SALES_REPORT_WORKFLOW",
+          "class_name": "SalesReportWorkflow"
+        }
+      ],
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "USER_STATE",
+            "class_name": "UserState"
+          },
+          {
+            "name": "COMPANY_USAGE",
+            "class_name": "CompanyUsage"
+          }
+        ]
+      }
+    }
+  }
+}

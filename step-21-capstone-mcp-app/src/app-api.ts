@@ -1,0 +1,205 @@
+import { createAuth, getAuthDb, type AuthEnv } from "./auth";
+import { resolveTenant } from "./tenant";
+import {
+  createProduct,
+  createPurchaseOrder,
+  createSupplier,
+  deactivateProduct,
+  getLowStockProducts,
+  getProduct,
+  getPurchaseOrder,
+  getSupplier,
+  listProducts,
+  listPurchaseOrders,
+  listStockLevels,
+  listStockMovements,
+  listSuppliers,
+  recordStockMovement,
+  updateProduct,
+  updatePurchaseOrder,
+  updateSupplier,
+  safeError,
+  InventoryError,
+} from "./inventory-service";
+
+type Auth = ReturnType<typeof createAuth>;
+
+function json(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+  });
+}
+
+function errRes(error: unknown): Response {
+  const e = safeError(error);
+  const status =
+    e.code === "FORBIDDEN" ? 403 :
+    e.code === "NOT_FOUND" ? 404 :
+    e.code === "CONFLICT" ? 409 :
+    e.code === "VALIDATION" || e.code === "INVALID_TRANSITION" || e.code === "INSUFFICIENT_STOCK" ? 400 :
+    500;
+  return json({ ok: false, error: { code: e.code, message: e.message, recoverable: e.recoverable } }, status);
+}
+
+async function readJson<T>(request: Request): Promise<T> {
+  const ct = request.headers.get("content-type") || "";
+  if (request.method !== "GET" && request.method !== "HEAD" && ct && !ct.toLowerCase().includes("application/json")) {
+    throw new InventoryError("VALIDATION", "Content-Type must be application/json.", true);
+  }
+  try { return await request.json() as T; } catch { throw new InventoryError("VALIDATION", "Request body must be valid JSON.", true); }
+}
+
+function asString(v: unknown): string | undefined {
+  return typeof v === "string" && v.trim() ? v.trim() : undefined;
+}
+function asInt(v: unknown): number | undefined {
+  if (v === undefined || v === null || v === "") return undefined;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : undefined;
+}
+function isUuid(v: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
+}
+function requireUuid(v: string, label: string): string {
+  if (!isUuid(v)) throw new InventoryError("VALIDATION", `Invalid ${label}.`, true);
+  return v;
+}
+
+export async function handleAppApi(request: Request, authEnv: AuthEnv, auth: Auth): Promise<Response | null> {
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/\/+$/, "") || "/";
+  if (!path.startsWith("/api/app/")) return null;
+
+  const session = await auth.api.getSession({ headers: request.headers });
+  const user = session?.user as { id?: string; email?: string } | undefined;
+  if (!session || !user?.id) return json({ ok: false, error: { code: "UNAUTHENTICATED", message: "Sign in is required." } }, 401);
+
+  const tenant = await resolveTenant(getAuthDb(authEnv) as any, user.id);
+  if (!tenant) return json({ ok: false, error: { code: "NO_MEMBERSHIP", message: "No authorized organization membership." } }, 403);
+
+  const method = request.method.toUpperCase();
+  const parts = path.split("/").filter(Boolean); // ["api","app",...]
+  const tail = parts.slice(2); // after api/app
+
+  try {
+    // GET /api/app/me
+    if (method === "GET" && tail.length === 1 && tail[0] === "me") {
+      return json({ ok: true, data: { user: { id: user.id, email: user.email }, orgId: tenant.orgId, role: tenant.role } });
+    }
+
+    // PRODUCTS
+    if (tail[0] === "products") {
+      if (method === "GET" && tail.length === 1) {
+        const data = await listProducts(authEnv, tenant, {
+          search: asString(url.searchParams.get("search")),
+          category: asString(url.searchParams.get("category")),
+          limit: asInt(url.searchParams.get("limit")),
+          offset: asInt(url.searchParams.get("offset")),
+          active: url.searchParams.get("active") === "false" ? false : url.searchParams.get("active") === "all" ? "all" : true,
+        } as any);
+        return json({ ok: true, data });
+      }
+      if (method === "POST" && tail.length === 1) {
+        const body = await readJson<any>(request);
+        const data = await createProduct(authEnv, tenant, body);
+        return json({ ok: true, data }, 201);
+      }
+      if (tail.length === 2) {
+        const id = requireUuid(tail[1], 'id');
+        if (method === "GET") return json({ ok: true, data: await getProduct(authEnv, tenant, id) });
+        if (method === "PATCH") {
+          const body = await readJson<any>(request);
+          return json({ ok: true, data: await updateProduct(authEnv, tenant, id, body) });
+        }
+      }
+      if (tail.length === 3 && tail[2] === "archive" && method === "POST") {
+        return json({ ok: true, data: await deactivateProduct(authEnv, tenant, requireUuid(tail[1], 'product id')) });
+      }
+    }
+
+    // SUPPLIERS
+    if (tail[0] === "suppliers") {
+      if (method === "GET" && tail.length === 1) {
+        const data = await listSuppliers(authEnv, tenant, { search: asString(url.searchParams.get("search")), limit: asInt(url.searchParams.get("limit")) } as any);
+        return json({ ok: true, data });
+      }
+      if (method === "POST" && tail.length === 1) {
+        return json({ ok: true, data: await createSupplier(authEnv, tenant, await readJson<any>(request)) }, 201);
+      }
+      if (tail.length === 2) {
+        const id = requireUuid(tail[1], 'id');
+        if (method === "GET") {
+          const supplier = await getSupplier(authEnv, tenant, id);
+          // include associated POs if supported
+          const pos = await listPurchaseOrders(authEnv, tenant, { limit: 50 } as any);
+          const supplierPos = (pos as any[]).filter((p) => String(p.supplier_id) === id);
+          return json({ ok: true, data: { ...supplier, purchase_orders: supplierPos } });
+        }
+        if (method === "PATCH") return json({ ok: true, data: await updateSupplier(authEnv, tenant, id, await readJson<any>(request)) });
+      }
+    }
+
+    // STOCK
+    if (tail[0] === "stock") {
+      if (method === "GET" && tail.length === 1) {
+        const data = await listStockLevels(authEnv, tenant, { productId: asString(url.searchParams.get("productId")), limit: asInt(url.searchParams.get("limit")) } as any);
+        return json({ ok: true, data });
+      }
+    }
+    if (tail[0] === "low-stock" && method === "GET" && tail.length === 1) {
+      const data = await getLowStockProducts(authEnv, tenant, { limit: asInt(url.searchParams.get("limit")) } as any);
+      return json({ ok: true, data });
+    }
+
+    // MOVEMENTS
+    if (tail[0] === "stock-movements") {
+      if (method === "GET" && tail.length === 1) {
+        const data = await listStockMovements(authEnv, tenant, {
+          productId: asString(url.searchParams.get("productId")),
+          movementType: asString(url.searchParams.get("movementType")),
+          limit: asInt(url.searchParams.get("limit")),
+        } as any);
+        return json({ ok: true, data });
+      }
+      if (method === "POST" && tail.length === 1) {
+        return json({ ok: true, data: await recordStockMovement(authEnv, tenant, await readJson<any>(request)) }, 201);
+      }
+    }
+
+    // PURCHASE ORDERS
+    if (tail[0] === "purchase-orders") {
+      if (method === "GET" && tail.length === 1) {
+        const data = await listPurchaseOrders(authEnv, tenant, { status: asString(url.searchParams.get("status")), limit: asInt(url.searchParams.get("limit")) } as any);
+        return json({ ok: true, data });
+      }
+      if (method === "POST" && tail.length === 1) {
+        return json({ ok: true, data: await createPurchaseOrder(authEnv, tenant, await readJson<any>(request)) }, 201);
+      }
+      if (tail.length === 2) {
+        const id = requireUuid(tail[1], 'id');
+        if (method === "GET") return json({ ok: true, data: await getPurchaseOrder(authEnv, tenant, id) });
+        if (method === "PATCH") return json({ ok: true, data: await updatePurchaseOrder(authEnv, tenant, { ...(await readJson<any>(request)), poId: id }) });
+      }
+    }
+
+    // REORDER
+    if (tail[0] === "reorder" && method === "POST" && tail.length === 1) {
+      const body = await readJson<any>(request);
+      // body: { supplierId, items:[{productId, quantity, unitCostCents?}], notes?, expectedAt? }
+      const poNumber = asString(body.poNumber) || `REORDER-${Date.now().toString(36).toUpperCase()}`;
+      const data = await createPurchaseOrder(authEnv, tenant, {
+        supplierId: body.supplierId,
+        poNumber,
+        expectedAt: body.expectedAt,
+        notes: body.notes,
+        items: Array.isArray(body.items) ? body.items : [],
+      });
+      return json({ ok: true, data }, 201);
+    }
+
+    return json({ ok: false, error: { code: "NOT_FOUND", message: "API route not found." } }, 404);
+  } catch (error) {
+    return errRes(error);
+  }
+}
