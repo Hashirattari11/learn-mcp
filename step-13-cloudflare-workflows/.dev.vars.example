@@ -1,0 +1,21 @@
+﻿# Copy to .dev.vars and fill with your own local values. NEVER commit .dev.vars.
+# App runtime: step-13-dev connection string using the stockroom_connector role.
+DEV_NEON_URL=replace-with-your-connector-connection-string
+
+# Migrations and seeding: step-13-dev connection string using stockroom_owner.
+# Never use the connector role here.
+DEV_NEON_MIGRATIONS_URL=replace-with-your-owner-connection-string
+
+BETTER_AUTH_SECRET=replace-with-a-long-random-secret
+BETTER_AUTH_URL=http://localhost:8787
+MCP_RESOURCE_URL=http://localhost:8787/mcp
+
+# Embeddings: use Workers AI binding in deployed Worker. For local scripts/tests,
+# set TEST_EMBEDDER=1 for deterministic no-network embeddings, or set Cloudflare
+# API credentials for real bge-m3 embeddings.
+TEST_EMBEDDER=1
+# CLOUDFLARE_ACCOUNT_ID=
+# CLOUDFLARE_API_TOKEN=
+
+# Non-secret placeholder so Wrangler can emulate the Hyperdrive binding locally.
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgres://placeholder:placeholder@localhost:5432/neondb
