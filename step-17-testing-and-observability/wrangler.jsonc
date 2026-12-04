@@ -1,0 +1,71 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-17",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-27",
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1
+  },
+  "ai": {
+    "binding": "AI"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "KV",
+      "id": "6b786dc77f5146bbb86d0f5f684aed39"
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "learn-mcp-step-17-auth",
+      "database_id": "efb3e029-a44e-4e54-a008-7a08a8fea74a"
+    }
+  ],
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "ab751e0d543f40128af52452c2fff88b",
+      "localConnectionString": "postgres://placeholder:placeholder@localhost:5432/neondb"
+    }
+  ],
+  "queues": {
+    "producers": [
+      {
+        "binding": "ORDER_EVENTS",
+        "queue": "step17-order-events"
+      }
+    ],
+    "consumers": [
+      {
+        "queue": "step17-order-events",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5,
+        "max_retries": 3,
+        "dead_letter_queue": "step17-order-events-dlq"
+      }
+    ]
+  },
+  "workflows": [
+    {
+      "name": "generate_sales_report_step17",
+      "binding": "SALES_REPORT_WORKFLOW",
+      "class_name": "SalesReportWorkflow"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "USER_STATE",
+        "class_name": "UserState"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["UserState"]
+    }
+  ]
+}
