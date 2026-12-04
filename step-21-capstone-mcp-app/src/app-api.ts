@@ -22,6 +22,8 @@ import {
   InventoryError,
 } from "./inventory-service";
 
+import { listCustomers, createCustomer, listSalesOrders, getSalesOrder, createSalesOrder, updateSalesOrderStatus } from "./sales-service";
+
 type Auth = ReturnType<typeof createAuth>;
 
 function json(data: unknown, status = 200): Response {
@@ -198,6 +200,20 @@ export async function handleAppApi(request: Request, authEnv: AuthEnv, auth: Aut
       return json({ ok: true, data }, 201);
     }
 
+
+    // CUSTOMERS
+    if (tail[0] === "customers") {
+      if (method === "GET" && tail.length === 1) return json({ ok: true, data: await listCustomers(authEnv, tenant, { search: asString(url.searchParams.get("search")), limit: asInt(url.searchParams.get("limit")) }) });
+      if (method === "POST" && tail.length === 1) return json({ ok: true, data: await createCustomer(authEnv, tenant, await readJson<any>(request)) }, 201);
+    }
+
+    // SALES ORDERS
+    if (tail[0] === "sales-orders") {
+      if (method === "GET" && tail.length === 1) return json({ ok: true, data: await listSalesOrders(authEnv, tenant, { status: asString(url.searchParams.get("status")), limit: asInt(url.searchParams.get("limit")) }) });
+      if (method === "POST" && tail.length === 1) return json({ ok: true, data: await createSalesOrder(authEnv, tenant, await readJson<any>(request)) }, 201);
+      if (tail.length === 2 && method === "GET") return json({ ok: true, data: await getSalesOrder(authEnv, tenant, requireUuid(tail[1], 'id')) });
+      if (tail.length === 3 && tail[2] === "status" && method === "POST") return json({ ok: true, data: await updateSalesOrderStatus(authEnv, tenant, requireUuid(tail[1], 'id'), await readJson<any>(request)) });
+    }
     return json({ ok: false, error: { code: "NOT_FOUND", message: "API route not found." } }, 404);
   } catch (error) {
     return errRes(error);

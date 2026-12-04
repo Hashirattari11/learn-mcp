@@ -1,4 +1,4 @@
-﻿import { Pool } from "pg";
+﻿import { Pool } from "@neondatabase/serverless";
 import type { DbEnv } from "./pg-client";
 
 type D1Result<T = Record<string, unknown>> = { results: T[]; success: boolean; meta?: any };

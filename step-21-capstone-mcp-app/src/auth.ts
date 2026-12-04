@@ -1,7 +1,7 @@
 ﻿import { mcp } from "@better-auth/mcp";
 import { betterAuth } from "better-auth";
 import { jwt, organization } from "better-auth/plugins";
-import { Pool } from "pg";
+import { Pool } from "@neondatabase/serverless";
 import { createAuthDb, getDbConnectionString, type AuthDb } from "./db/auth-db";
 import type { DbEnv } from "./db/pg-client";
 
