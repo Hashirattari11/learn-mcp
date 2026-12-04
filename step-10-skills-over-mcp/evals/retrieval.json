@@ -1,0 +1,74 @@
+[
+  {
+    "id": "demo-discount-new-customer",
+    "orgId": "org_demo",
+    "question": "Can I give a discount to a new customer without manager approval?",
+    "expected": { "documentId": "discount-policy", "line": 1 }
+  },
+  {
+    "id": "demo-discount-over-20",
+    "orgId": "org_demo",
+    "question": "Are discounts above 20 percent allowed?",
+    "expected": { "documentId": "discount-policy", "line": 3 }
+  },
+  {
+    "id": "demo-returns-unopened",
+    "orgId": "org_demo",
+    "question": "Can unopened items be returned for a full refund?",
+    "expected": { "documentId": "returns-policy", "line": 1 }
+  },
+  {
+    "id": "demo-returns-opened-defective",
+    "orgId": "org_demo",
+    "question": "Can an opened defective item be returned with manager approval?",
+    "expected": { "documentId": "returns-policy", "line": 2 }
+  },
+  {
+    "id": "demo-credit-new-customer",
+    "orgId": "org_demo",
+    "question": "Do new customers have to pay in advance before credit is approved?",
+    "expected": { "documentId": "credit-terms", "line": 2 }
+  },
+  {
+    "id": "demo-abstain-shipping",
+    "orgId": "org_demo",
+    "question": "Do you offer same-day drone shipping to the moon?",
+    "expected": { "abstain": true }
+  },
+  {
+    "id": "other-discount-new-customer",
+    "orgId": "org_other",
+    "question": "What discount can a sales rep offer to a new customer without manager approval?",
+    "expected": { "documentId": "discount-policy", "line": 1 }
+  },
+  {
+    "id": "other-discount-manager-approval",
+    "orgId": "org_other",
+    "question": "Do discounts above 5 percent require sales manager approval?",
+    "expected": { "documentId": "discount-policy", "line": 2 }
+  },
+  {
+    "id": "other-returns-unopened-window",
+    "orgId": "org_other",
+    "question": "How many days do I have to return an unopened item for a full refund?",
+    "expected": { "documentId": "returns-policy", "line": 1 }
+  },
+  {
+    "id": "other-returns-clearance",
+    "orgId": "org_other",
+    "question": "Can clearance items be returned?",
+    "expected": { "documentId": "returns-policy", "line": 3 }
+  },
+  {
+    "id": "other-credit-overdue",
+    "orgId": "org_other",
+    "question": "What happens when overdue balances are over 30 days?",
+    "expected": { "documentId": "credit-terms", "line": 3 }
+  },
+  {
+    "id": "other-abstain-employment",
+    "orgId": "org_other",
+    "question": "What is the employee vacation policy for parental leave?",
+    "expected": { "abstain": true }
+  }
+]
