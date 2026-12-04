@@ -1,0 +1,65 @@
+﻿=== 08 STAGING ROLLBACK EVIDENCE ===
+2026-12-04T01:27:12
+
+PS> npx wrangler deployments list --env staging --name learn-mcp-step-18-staging
+
+ Γ¢à∩╕Å wrangler 4.171.0
+ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
+node.exe : [33mΓû▓ [43;33m[[43;30mWARNING[43;33m][0m [1mProcessing wrangler configuration:[0m
+At line:1 char:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([33mΓû▓ [43;3...figuration:[0m:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+    - No environment found in configuration with name "staging".
+      Before using `--env=staging` there should be an equivalent environment section in the configuration.
+  
+      Consider adding an environment configuration section to the Wrangler configuration file:
+      ```
+      [env.staging]
+      ```
+  
+
+
+Created:     2026-12-03T18:46:48.478Z
+Author:      hashirattari73@gmail.com
+Source:      Upload
+Message:     Automatic deployment on upload.
+Version(s):  (100%) 59658115-ebe8-4440-b0c7-b00390e228ca
+                 Created:  2026-12-03T18:46:48.478Z
+                     Tag:  -
+                 Message:  -
+
+Created:     2026-12-03T18:48:17.684Z
+Author:      hashirattari73@gmail.com
+Source:      Unknown (deployment)
+Message:     -
+Version(s):  (100%) 1b51d537-93be-4578-a750-5c888496c834
+                 Created:  2026-12-03T18:48:14.853Z
+                     Tag:  -
+                 Message:  -
+
+Created:     2026-12-03T18:48:47.912Z
+Author:      hashirattari73@gmail.com
+Source:      Unknown (deployment)
+Message:     Rollback
+Version(s):  (100%) 59658115-ebe8-4440-b0c7-b00390e228ca
+                 Created:  2026-12-03T18:46:48.478Z
+                     Tag:  -
+                 Message:  -
+
+PS> npx wrangler deployments list --name learn-mcp-step-18
+
+ Γ¢à∩╕Å wrangler 4.171.0
+ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
+Created:     2026-12-03T18:45:03.601Z
+Author:      hashirattari73@gmail.com
+Source:      Upload
+Message:     Automatic deployment on upload.
+Version(s):  (100%) 6b3ae0ee-7221-4670-b0f5-604c31713d2a
+                 Created:  2026-12-03T18:45:03.601Z
+                     Tag:  -
+                 Message:  -
+

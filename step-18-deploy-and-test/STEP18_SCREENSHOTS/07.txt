@@ -1,0 +1,156 @@
+﻿=== 07 PRODUCTION/STAGING ISOLATION ===
+2026-12-04T01:27:59
+
+PS> wrangler.jsonc (sanitized excerpt)
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-18",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-27",
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1
+  },
+  "ai": {
+    "binding": "AI"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "KV",
+      "id": "<REDACTED_ID>"
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "learn-mcp-step-18-auth",
+      "database_id": "<REDACTED_ID>"
+    }
+  ],
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "<REDACTED_ID>",
+      "localConnectionString": "postgres://placeholder:placeholder@localhost:5432/neondb"
+    }
+  ],
+  "queues": {
+    "producers": [
+      {
+        "binding": "ORDER_EVENTS",
+        "queue": "step18-order-events"
+      }
+    ],
+    "consumers": [
+      {
+        "queue": "step18-order-events",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5,
+        "max_retries": 3,
+        "dead_letter_queue": "step18-order-events-dlq"
+      }
+    ]
+  },
+  "workflows": [
+    {
+      "name": "generate_sales_report_step18",
+      "binding": "SALES_REPORT_WORKFLOW",
+      "class_name": "SalesReportWorkflow"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "USER_STATE",
+        "class_name": "UserState"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["UserState"]
+    }
+  ],
+  "env": {
+    "staging": {
+      "name": "learn-mcp-step-18-staging",
+      "observability": {
+        "enabled": true,
+        "head_sampling_rate": 1
+      },
+      "ai": {
+        "binding": "AI"
+      },
+      "kv_namespaces": [
+        {
+          "binding": "KV",
+          "id": "<REDACTED_ID>"
+        }
+      ],
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "learn-mcp-step-18-staging-auth",
+          "database_id": "<REDACTED_ID>"
+        }
+      ],
+      "hyperdrive": [
+        {
+          "binding": "HYPERDRIVE",
+          "id": "<REDACTED_ID>",
+          "localConnectionString": "postgres://placeholder:placeholder@localhost:5432/neondb"
+        }
+      ],
+      "queues": {
+        "producers": [
+          {
+            "binding": "ORDER_EVENTS",
+            "queue": "step18-staging-order-events"
+          }
+        ],
+        "consumers": [
+          {
+            "queue": "step18-staging-order-events",
+            "max_batch_size": 10,
+            "max_batch_timeout": 5,
+            "max_retries": 3,
+            "dead_letter_queue": "step18-staging-order-events-dlq"
+          }
+        ]
+      },
+      "workflows": [
+        {
+          "name": "generate_sales_report_step18_staging",
+          "binding": "SALES_REPORT_WORKFLOW",
+          "class_name": "SalesReportWorkflow"
+        }
+      ],
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "USER_STATE",
+            "class_name": "UserState"
+          }
+        ]
+      }
+    }
+  }
+}
+
+
+PS> npx wrangler d1 list (Step 18 entries)
+Γöé uuid                                 Γöé name                           Γöé created_at               Γöé version    Γöé jurisdiction Γöé num_tables Γöé file_size Γöé
+Γöé <REDACTED_UUID> Γöé learn-mcp-step-18-staging-auth Γöé 2026-12-03T18:39:39.994Z Γöé production Γöé              Γöé 0          Γöé 266240    Γöé
+Γöé <REDACTED_UUID> Γöé learn-mcp-step-18-auth         Γöé 2026-12-03T18:38:11.871Z Γöé production Γöé              Γöé 0          Γöé 266240    Γöé
+
+PS> npx wrangler hyperdrive list (Step 18 entries)
+Γöé id                               Γöé name                      Γöé user                Γöé host                                                              Γöé port Γöé scheme     Γöé database Γöé caching                                               Γöé mtls                  Γöé origin_connection_limit Γöé
+Γöé <REDACTED_ID> Γöé learn-mcp-step-10         Γöé neondb_owner        Γöé ep-plain-lake-be123f6w-pooler.c-9.us-east-2.aws.neon.tech         Γöé 5432 Γöé PostgreSQL Γöé neondb   Γöé max_age: undefined, stale_while_revalidate: undefined Γöé {}                    Γöé 20                      Γöé
+Γöé <REDACTED_ID> Γöé learn-mcp-step-11         Γöé stockroom_owner     Γöé ep-round-flower-bfu14ybr-pooler.c-5.us-west-2.aws.neon.tech       Γöé 5432 Γöé PostgreSQL Γöé neondb   Γöé max_age: undefined, stale_while_revalidate: undefined Γöé {}                    Γöé 20                      Γöé
+Γöé <REDACTED_ID> Γöé learn-mcp-step-12-owner   Γöé stockroom_owner     Γöé ep-super-cloud-berovdkr-pooler.c-9.us-east-2.aws.neon.tech        Γöé 5432 Γöé PostgreSQL Γöé neondb   Γöé max_age: undefined, stale_while_revalidate: undefined Γöé {}                    Γöé 20                      Γöé
+Γöé <REDACTED_ID> Γöé learn-mcp-step-15         Γöé neondb_owner        Γöé ep-dawn-base-bif3fp4e-pooler.c-5.ap-southeast-1.aws.neon.tech     Γöé 5432 Γöé PostgreSQL Γöé neondb   Γöé max_age: undefined, stale_while_revalidate: undefined Γöé {}                    Γöé 20                      Γöé
+Γöé <REDACTED_ID> Γöé learn-mcp-step-16         Γöé stockroom_connector Γöé ep-red-glitter-bil3qo59-pooler.c-5.ap-southeast-1.aws.neon.tech   Γöé 5432 Γöé PostgreSQL Γöé neondb   Γöé max_age: undefined, stale_while_revalidate: undefined Γöé {}                    Γöé 20                      Γöé
+Γöé <REDACTED_ID> Γöé learn-mcp-step-17         Γöé stockroom_connector Γöé ep-withered-boat-binx2opt-pooler.c-5.ap-southeast-1.aws.neon.tech Γöé 5432 Γöé PostgreSQL Γöé neondb   Γöé max_age: undefined, stale_while_revalidate: undefined Γöé {}                    Γöé 20                      Γöé
+Γöé <REDACTED_ID> Γöé learn-mcp-step-18         Γöé stockroom_connector Γöé ep-fancy-dust-bikotrwo-pooler.c-5.ap-southeast-1.aws.neon.tech    Γöé 5432 Γöé PostgreSQL Γöé neondb   Γöé max_age: undefined, stale_while_revalidate: undefined Γöé {}                    Γöé 20                      Γöé
+Γöé <REDACTED_ID> Γöé learn-mcp-step-18-staging Γöé stockroom_connector Γöé ep-bold-moon-bibdz2fm-pooler.c-5.ap-southeast-1.aws.neon.tech     Γöé 5432 Γöé PostgreSQL Γöé neondb   Γöé max_age: undefined, stale_while_revalidate: undefined Γöé {}                    Γöé 20                      Γöé

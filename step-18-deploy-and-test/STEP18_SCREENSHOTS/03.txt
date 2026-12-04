@@ -1,0 +1,133 @@
+﻿=== 03 BUILD / TYPECHECK / TESTS ===
+2026-12-04T01:28:29
+Working dir: D:\mcp app\learn-mcp\step-18-deploy-and-test
+
+PS> npm run build:widgets
+
+> learn-mcp-step-18@1.0.0 build:widgets
+> node scripts/build-widgets.mjs
+
+orders-table: 846KB
+sales-chart: 846KB
+order-form: 848KB
+task-status: 847KB
+wrote src/widgets/generated.ts
+
+PS> npm run typecheck
+
+> learn-mcp-step-18@1.0.0 typecheck
+> wrangler types && tsc --noEmit && tsc --noEmit -p widgets/tsconfig.json
+
+
+ Γ¢à∩╕Å wrangler 4.169.1 (update available 4.171.0)
+ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
+Generating project types...
+
+interface __BaseEnv_Env {
+	KV: KVNamespace;
+	DB: D1Database;
+	HYPERDRIVE: Hyperdrive;
+	ORDER_EVENTS: Queue;
+	AI: Ai;
+	USER_STATE: DurableObjectNamespace<import("./src/index").UserState>;
+	SALES_REPORT_WORKFLOW: Workflow<Parameters<import("./src/index").SalesReportWorkflow['run']>[0]['payload']>;
+}
+declare namespace Cloudflare {
+	interface GlobalProps {
+		mainModule: typeof import("./src/index");
+		durableNamespaces: "UserState";
+	}
+	interface StagingEnv {
+		KV: KVNamespace;
+		DB: D1Database;
+		HYPERDRIVE: Hyperdrive;
+		ORDER_EVENTS: Queue;
+		AI: Ai;
+		USER_STATE: DurableObjectNamespace<import("./src/index").UserState>;
+		SALES_REPORT_WORKFLOW: Workflow<Parameters<import("./src/index").SalesReportWorkflow['run']>[0]['payload']>;
+	}
+	interface Env extends __BaseEnv_Env {}
+}
+interface Env extends __BaseEnv_Env {}
+
+Generating runtime types...
+
+Runtime types generated.
+
+
+Γ£¿ Types written to worker-configuration.d.ts
+
+≡ƒôû Read about runtime types
+https://developers.cloudflare.com/workers/languages/typescript/#generate-types
+≡ƒôú Remember to rerun 'wrangler types' after you change your wrangler.jsonc file.
+
+
+PS> npm test
+
+> learn-mcp-step-18@1.0.0 test
+> vitest run
+
+
+ RUN  v4.1.12 D:/mcp app/learn-mcp/step-18-deploy-and-test
+
+ΓÄö Establishing remote connection...
+ΓÄö Establishing remote connection...
+ΓÄö Establishing remote connection...
+ΓÄö Establishing remote connection...
+ΓÄö Establishing remote connection...
+ΓÄö Establishing remote connection...
+[vpw:warn] AI bindings always access remote resources, and so may incur usage charges even in local dev. To suppress this warning, set `remote: true` for the binding definition in your configuration file.
+[vpw:warn] AI bindings always access remote resources, and so may incur usage charges even in local dev. To suppress this warning, set `remote: true` for the binding definition in your configuration file.
+[vpw:warn] AI bindings always access remote resources, and so may incur usage charges even in local dev. To suppress this warning, set `remote: true` for the binding definition in your configuration file.
+[vpw:warn] AI bindings always access remote resources, and so may incur usage charges even in local dev. To suppress this warning, set `remote: true` for the binding definition in your configuration file.
+[vpw:warn] AI bindings always access remote resources, and so may incur usage charges even in local dev. To suppress this warning, set `remote: true` for the binding definition in your configuration file.
+[vpw:warn] AI bindings always access remote resources, and so may incur usage charges even in local dev. To suppress this warning, set `remote: true` for the binding definition in your configuration file.
+
+ Test Files  6 passed (6)
+      Tests  23 passed | 2 skipped (25)
+   Start at  01:28:52
+   Duration  46.05s (transform 32.69s, setup 0ms, import 62.60s, tests 12.64s, environment 3ms)
+
+node.exe : close timed out after 10000ms
+At line:1 char:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (close timed out after 10000ms:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Tests closed successfully but something prevents Vite server from exiting
+You can try to identify the cause by enabling "hanging-process" reporter. See 
+https://vitest.dev/guide/reporters.html#hanging-process-reporter
+
+PS> npx wrangler deploy --dry-run
+
+ Γ¢à∩╕Å wrangler 4.169.1 (update available 4.171.0)
+ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
+node.exe : [33mΓû▓ [43;33m[[43;30mWARNING[43;33m][0m [1mMultiple environments are defined in the Wrangler 
+configuration file, but no target environment was specified for the deploy command.[0m
+At line:1 char:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([33mΓû▓ [43;3...oy command.[0m:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+  To avoid unintentional changes to the wrong environment, it is recommended to explicitly specify the target 
+environment using the `-e|--env` flag or CLOUDFLARE_ENV env variable.
+  If your intention is to use the top-level environment of your configuration simply pass an empty string to the flag 
+to target such environment. For example `--env=""`.
+
+
+Total Upload: 7767.71 KiB / gzip: 1614.39 KiB
+Your Worker has access to the following bindings:
+Binding                                                           Resource               
+env.USER_STATE (UserState)                                        Durable Object         
+env.SALES_REPORT_WORKFLOW (SalesReportWorkflow)                   Workflow               
+env.KV (a7c015976fd84c89b8b2dc86af15e08d)                         KV Namespace           
+env.ORDER_EVENTS (step18-order-events)                            Queue                  
+env.DB (learn-mcp-step-18-auth)                                   D1 Database            
+env.HYPERDRIVE (0349ab08c7ad407ab00b9e7775e25b2c)                 Hyperdrive Config      
+env.AI                                                            AI                     
+
+--dry-run: exiting now.
+

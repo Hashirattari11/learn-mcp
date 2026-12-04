@@ -1,0 +1,12 @@
+﻿=== 06 MCP AUTHENTICATION 401 CHALLENGE ===
+2026-12-04T01:27:12
+
+POST https://learn-mcp-step-18.hashirattari73.workers.dev/mcp
+Status: 401
+WWW-Authenticate: Bearer resource_metadata="https://learn-mcp-step-18.hashirattari73.workers.dev/.well-known/oauth-protected-resource/mcp", scope="openid profile offline_access mcp:read"
+
+POST https://learn-mcp-step-18-staging.hashirattari73.workers.dev/mcp
+Status: 401
+WWW-Authenticate: Bearer resource_metadata="https://learn-mcp-step-18-staging.hashirattari73.workers.dev/.well-known/oauth-protected-resource/mcp", scope="openid profile offline_access mcp:read"
+
+

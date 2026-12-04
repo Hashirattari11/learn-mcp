@@ -1,0 +1,15 @@
+﻿=== 05 STAGING HEALTH CHECK ===
+2026-12-04T01:26:55
+
+/ -> 200
+/api/auth/ok -> 200
+/.well-known/oauth-protected-resource/mcp -> 200
+
+PS> OPTIONS /mcp Origin=https://claude.ai
+Status: 204
+ACAO: https://claude.ai
+
+PS> OPTIONS /mcp Origin=https://evil.example
+Status: 204
+ACAO: 
+

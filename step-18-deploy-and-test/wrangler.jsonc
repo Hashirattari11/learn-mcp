@@ -1,0 +1,135 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-18",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-27",
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1
+  },
+  "ai": {
+    "binding": "AI"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "KV",
+      "id": "a7c015976fd84c89b8b2dc86af15e08d"
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "learn-mcp-step-18-auth",
+      "database_id": "caa3c207-8135-444a-a029-ca1ba0c2bb29"
+    }
+  ],
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "0349ab08c7ad407ab00b9e7775e25b2c",
+      "localConnectionString": "postgres://placeholder:placeholder@localhost:5432/neondb"
+    }
+  ],
+  "queues": {
+    "producers": [
+      {
+        "binding": "ORDER_EVENTS",
+        "queue": "step18-order-events"
+      }
+    ],
+    "consumers": [
+      {
+        "queue": "step18-order-events",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5,
+        "max_retries": 3,
+        "dead_letter_queue": "step18-order-events-dlq"
+      }
+    ]
+  },
+  "workflows": [
+    {
+      "name": "generate_sales_report_step18",
+      "binding": "SALES_REPORT_WORKFLOW",
+      "class_name": "SalesReportWorkflow"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "USER_STATE",
+        "class_name": "UserState"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["UserState"]
+    }
+  ],
+  "env": {
+    "staging": {
+      "name": "learn-mcp-step-18-staging",
+      "observability": {
+        "enabled": true,
+        "head_sampling_rate": 1
+      },
+      "ai": {
+        "binding": "AI"
+      },
+      "kv_namespaces": [
+        {
+          "binding": "KV",
+          "id": "7cc06a99dd164e4f9a792d985666b8ad"
+        }
+      ],
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "learn-mcp-step-18-staging-auth",
+          "database_id": "2670f5bf-f706-4f57-9ec0-ac5d7df42b35"
+        }
+      ],
+      "hyperdrive": [
+        {
+          "binding": "HYPERDRIVE",
+          "id": "ab765b1794ad42cd92bcf55b55cbca6d",
+          "localConnectionString": "postgres://placeholder:placeholder@localhost:5432/neondb"
+        }
+      ],
+      "queues": {
+        "producers": [
+          {
+            "binding": "ORDER_EVENTS",
+            "queue": "step18-staging-order-events"
+          }
+        ],
+        "consumers": [
+          {
+            "queue": "step18-staging-order-events",
+            "max_batch_size": 10,
+            "max_batch_timeout": 5,
+            "max_retries": 3,
+            "dead_letter_queue": "step18-staging-order-events-dlq"
+          }
+        ]
+      },
+      "workflows": [
+        {
+          "name": "generate_sales_report_step18_staging",
+          "binding": "SALES_REPORT_WORKFLOW",
+          "class_name": "SalesReportWorkflow"
+        }
+      ],
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "USER_STATE",
+            "class_name": "UserState"
+          }
+        ]
+      }
+    }
+  }
+}
