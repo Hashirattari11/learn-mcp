@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Step 19 - Generative UI Dashboard (Local Preview)</title>
+<style>
+  :root{--bg:#0b1020;--panel:#121a2f;--panel2:#18223d;--line:#2a365f;--text:#eef3ff;--muted:#a9b7d9;--good:#3ddc97;--warn:#ffcc66;--bad:#ff7b7b;--accent:#7aa2ff;}
+  *{box-sizing:border-box} body{margin:0;font-family:Inter,Segoe UI,Arial,sans-serif;background:linear-gradient(180deg,#0b1020,#0f1730);color:var(--text)}
+  .wrap{max-width:1400px;margin:0 auto;padding:24px}
+  h1{margin:0 0 6px;font-size:28px} h2{margin:0 0 10px;font-size:18px} h3{margin:0 0 8px;font-size:15px}
+  p{color:var(--muted);line-height:1.5} .banner{background:#1a2748;border:1px solid #3a5ea8;padding:12px 14px;border-radius:12px;margin:16px 0}
+  .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:18px 0}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;min-width:0}
+  .tag{display:inline-block;font-size:11px;padding:4px 8px;border-radius:999px;background:#203055;border:1px solid #3a4f86;color:#cfe0ff;margin-right:6px}
+  .tag.sample{background:#3a2a12;border-color:#8a6530;color:#ffdca8}
+  .tag.real{background:#12301f;border-color:#2f7a52;color:#baf0d4}
+  .kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+  .kpi{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px}
+  .kpi .label{font-size:12px;color:var(--muted)} .kpi .value{font-size:24px;font-weight:700;margin-top:6px}
+  table{width:100%;border-collapse:collapse;font-size:13px} th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
+  th{color:var(--muted);font-weight:600}
+  .bars{display:flex;align-items:flex-end;gap:10px;height:220px;padding-top:10px}
+  .bar-wrap{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%}
+  .bar{width:100%;background:linear-gradient(180deg,#8ab4ff,#4f7df0);border-radius:8px 8px 0 0;min-height:4px}
+  .bar-label{font-size:11px;color:var(--muted)} .bar-val{font-size:11px;color:#d7e5ff}
+  label{display:block;font-size:12px;color:var(--muted);margin:8px 0 4px}
+  input,select{width:100%;padding:9px 10px;border-radius:10px;border:1px solid var(--line);background:#0f1730;color:var(--text)}
+  .btn{display:inline-block;margin-top:12px;padding:9px 12px;border-radius:10px;background:#2b5fd9;color:white;font-size:13px}
+  .status{display:flex;gap:10px;align-items:center}.dot{width:10px;height:10px;border-radius:50%;background:var(--warn)}
+  .section{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)} ul{margin:6px 0 0 18px;color:var(--muted)}
+  .map{width:100%;font-size:13px} .map td,.map th{vertical-align:top}
+  .iframes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+  iframe{width:100%;height:420px;border:1px solid var(--line);border-radius:12px;background:white}
+  .small{font-size:12px;color:var(--muted)}
+  code{background:#0d1530;padding:2px 5px;border-radius:6px}
+  a{color:#9ec1ff}
+  @media (max-width:1000px){.grid,.iframes,.kpis{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Step 19 ? Generative UI: Intent-Driven Sales Dashboard</h1>
+  <p>Local preview of the actual Step 19 widget implementation. <span class="tag sample">SAMPLE DATA</span> is used where live Neon/Cloudflare/auth infrastructure is unavailable. Widget source/generated files are real.</p>
+  
+  <div class="card" style="margin-bottom:16px">
+    <strong>Navigation (actual local routes):</strong>
+    <span style="margin-left:8px"></span>
+    <a href="/preview/index.html" style="color:#9ec1ff;margin-right:10px">Home / all widgets</a>
+    <a href="/preview/widget.html?id=kpi-card" style="color:#9ec1ff;margin-right:10px">KPI Card</a>
+    <a href="/preview/widget.html?id=sales-chart" style="color:#9ec1ff;margin-right:10px">Sales Chart</a>
+    <a href="/preview/widget.html?id=orders-table" style="color:#9ec1ff;margin-right:10px">Orders Table</a>
+    <a href="/preview/widget.html?id=order-form" style="color:#9ec1ff;margin-right:10px">Order Form</a>
+    <a href="/preview/widget.html?id=task-status" style="color:#9ec1ff;margin-right:10px">Task Status</a>
+    <a href="/preview/widget.html?id=report" style="color:#9ec1ff;margin-right:10px">Report</a>
+  </div>
+<script>
+const SAMPLES = {"kpi-card":{"content":[{"type":"text","text":"Dashboard snapshot ready."}],"structuredContent":{"title":"Sales dashboard snapshot","subtitle":"Company-scoped live KPIs (sample data)","kpis":[{"label":"Total revenue","value":"$128,430","tone":"neutral"},{"label":"Orders","value":"342","tone":"neutral"},{"label":"Customers","value":"87","tone":"neutral"},{"label":"Top product","value":"Acme Widget Pro","tone":"good"},{"label":"Revenue 2026-04","value":"$24,980","tone":"neutral"}]}},"sales-chart":{"content":[{"type":"text","text":"Sales summary."}],"structuredContent":{"groupBy":"month","result":[{"label":"2025-11","revenue":9800},{"label":"2025-12","revenue":12400},{"label":"2026-01","revenue":15100},{"label":"2026-02","revenue":18900},{"label":"2026-03","revenue":21300},{"label":"2026-04","revenue":24900}]}},"orders-table":{"content":[{"type":"text","text":"Orders page 1."}],"structuredContent":{"result":{"items":[{"order_id":"#1042","order_date":"2026-04-04","customer":"Acme Corp","total":1240},{"order_id":"#1041","order_date":"2026-04-03","customer":"Northwind","total":890.5},{"order_id":"#1040","order_date":"2026-04-03","customer":"Contoso","total":2100},{"order_id":"#1039","order_date":"2026-04-02","customer":"Globex","total":450},{"order_id":"#1038","order_date":"2026-04-01","customer":"Initech","total":3200}],"nextCursor":null}}},"order-form":{"content":[{"type":"text","text":"Order form ready."}],"structuredContent":{"mode":"form","customers":[{"customer_id":"cust_001","name":"Acme Corp"},{"customer_id":"cust_002","name":"Northwind"},{"customer_id":"cust_003","name":"Contoso"}],"products":[{"product_id":"prod_001","name":"Acme Widget Pro","list_price":49},{"product_id":"prod_002","name":"Widget Basic","list_price":19},{"product_id":"prod_003","name":"Service Plan","list_price":199}]}},"task-status":{"content":[{"type":"text","text":"Task status."}],"structuredContent":{"result":{"task":{"taskId":"task_123","status":"working","statusMessage":"Aggregating monthly totals","progress":{"current":2,"total":4,"message":"Aggregating monthly totals"},"updatedAt":"2026-04-04T10:00:00Z"},"year":2026}}},"report":{"content":[{"type":"text","text":"Import status."}],"structuredContent":{"title":"Import status","subtitle":"import_7f3a","summary":"CSV import completed with 2 row errors.","sections":[{"heading":"Progress","items":["Status: completed","Rows: 120/120","Succeeded: 118","Failed: 2"]},{"heading":"Notes","items":["Failed rows: missing customer_id (row 14), invalid quantity (row 77)","Source: Neon imports table + queue processing (tenant-scoped)"]}]}}};
+const WIDGET_NAMES = {
+  'kpi-card.html':'kpi-card','sales-chart.html':'sales-chart','orders-table.html':'orders-table','order-form.html':'order-form','task-status.html':'task-status','report.html':'report'
+};
+function widgetNameFromSrc(src){
+  if(!src) return null;
+  try { const u=new URL(src, location.href); const base=u.pathname.split('/').pop(); return WIDGET_NAMES[base] || null; } catch { return null; }
+}
+function findWidgetName(source){
+  const iframes = Array.from(document.querySelectorAll('iframe[data-widget]'));
+  for(const f of iframes){ if(f.contentWindow===source && f.dataset.widget) return f.dataset.widget; }
+  // fallback by src
+  for(const f of document.querySelectorAll('iframe')){
+    if(f.contentWindow===source) return widgetNameFromSrc(f.getAttribute('src')) || (f.dataset.widget || null);
+  }
+  // single-widget page fallback
+  const qp = new URLSearchParams(location.search).get('id');
+  if(qp && SAMPLES[qp]) return qp;
+  return null;
+}
+window.addEventListener('message', (event) => {
+  const d = event.data;
+  if(!d || d.jsonrpc !== '2.0') return;
+  const name = findWidgetName(event.source);
+  if(d.method === 'ui/initialize'){
+    const result = {
+      protocolVersion: (d.params && d.params.protocolVersion) || '2025-11-21',
+      hostInfo: { name: 'Stockroom Local Preview', version: '1.0.0' },
+      hostCapabilities: {},
+      hostContext: { theme: 'light', locale: 'en-US', displayMode: 'inline', containerDimensions: { width: 800, height: 600 } }
+    };
+    event.source.postMessage({ jsonrpc:'2.0', id: d.id, result }, '*');
+    // send tool result after init
+    const sample = name ? SAMPLES[name] : null;
+    if(sample){
+      setTimeout(() => {
+        event.source.postMessage({ jsonrpc:'2.0', method:'ui/notifications/tool-result', params: sample }, '*');
+      }, 50);
+    }
+    return;
+  }
+  if(d.method === 'ui/notifications/initialized'){
+    const sample = name ? SAMPLES[name] : null;
+    if(sample){
+      event.source.postMessage({ jsonrpc:'2.0', method:'ui/notifications/tool-result', params: sample }, '*');
+    }
+    return;
+  }
+  // handle tool calls from widgets (preview mock)
+  if(d.method === 'tools/call' && d.id !== undefined){
+    const tool = d.params && d.params.name;
+    let result;
+    if(tool === 'list_orders'){
+      result = SAMPLES['orders-table'];
+    } else if(tool === 'create_order'){
+      result = { content:[{type:'text',text:'Order created.'}], structuredContent:{ result:{ orderId:'ord_preview_1001' } } };
+    } else {
+      result = { content:[{type:'text',text:'Preview mock response.'}], structuredContent:{ ok:true, tool } };
+    }
+    event.source.postMessage({ jsonrpc:'2.0', id:d.id, result }, '*');
+    return;
+  }
+  // respond to any other request to avoid hangs
+  if(d.id !== undefined && d.method){
+    event.source.postMessage({ jsonrpc:'2.0', id:d.id, result:{} }, '*');
+  }
+});
+</script>
+
+  <div class="banner">
+    <strong>What is real vs. mock:</strong>
+    <ul>
+      <li><span class="tag real">REAL</span> Widget source code (<code>widgets/src/*.tsx</code>), generated HTML (<code>src/widgets/*.html</code>), widget registration (<code>src/widgets.ts</code>), tool definitions (<code>src/business-tools.ts</code> etc.), skill (<code>src/skills.ts</code>), evals/tests.</li>
+      <li><span class="tag sample">SAMPLE DATA</span> The numbers/rows shown below are static preview data so you can see the UI. No live Neon DB, no deployed worker, no live MCP OAuth session.</li>
+      <li><span class="tag sample">NOT LIVE</span> Real model-driven intent routing (Claude/ChatGPT choosing tools) and live data fetch require deployed Step 19 infra + authenticated MCP client.</li>
+    </ul>
+  </div>
+
+  <h2>Intent ? Tool ? Widget mapping (6 demo intents)</h2>
+  <div class="card" style="margin-bottom:18px">
+    <table class="map">
+      <thead><tr><th>User intent (example request)</th><th>Expected tool</th><th>Widget / UI</th><th>Data source</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr><td>"Show this month's sales performance."</td><td><code>get_dashboard_snapshot</code> (+ <code>get_sales_summary</code>)</td><td>KPI Card / Sales Chart</td><td>Neon (tenant-scoped SQL)</td><td><span class="tag sample">Sample preview</span></td></tr>
+        <tr><td>"List recent orders."</td><td><code>list_orders</code></td><td>Orders Table</td><td>Neon orders</td><td><span class="tag sample">Sample preview</span></td></tr>
+        <tr><td>"Create a new order."</td><td><code>create_order</code></td><td>Order Form</td><td>Neon customers/products + insert</td><td><span class="tag sample">Sample preview</span></td></tr>
+        <tr><td>"Show the import status."</td><td><code>get_import_status</code></td><td>Report / status panel</td><td>Neon imports + queue state</td><td><span class="tag sample">Sample preview</span></td></tr>
+        <tr><td>"View my current draft."</td><td><code>view_draft</code></td><td>Report / draft panel</td><td>Durable Object (USER_STATE)</td><td><span class="tag sample">Sample preview</span></td></tr>
+        <tr><td>"Show the latest sales report."</td><td><code>get_report_status</code></td><td>Report / Task Status</td><td>Neon report row + Workflow</td><td><span class="tag sample">Sample preview</span></td></tr>
+      </tbody>
+    </table>
+    <p class="small">Actual AI tool selection is model-driven (Claude/ChatGPT). This local page shows the intended mapping and rendered widget outputs with sample data.</p>
+  </div>
+
+  
+  <h2>All 6 widgets (rendered preview, sample data)</h2>
+  <div class="grid">
+    <div class="card">
+      <h2>1) KPI Card <span class="tag sample">SAMPLE DATA</span></h2>
+      <p class="small">Intent: "Show this month's sales performance" ? <code>get_dashboard_snapshot</code> ? <code>ui://stockroom/kpi-card.html</code> ? <a href="/preview/widget.html?id=kpi-card">open page</a></p>
+      <div class="kpis">
+        <div class="kpi"><div class="label">Total revenue</div><div class="value">$128,430</div></div>
+        <div class="kpi"><div class="label">Orders</div><div class="value">342</div></div>
+        <div class="kpi"><div class="label">Customers</div><div class="value">87</div></div>
+        <div class="kpi"><div class="label">Top product</div><div class="value" style="font-size:18px">Acme Widget Pro</div></div>
+        <div class="kpi"><div class="label">Revenue 2026-04</div><div class="value">$24,980</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>2) Sales Chart <span class="tag sample">SAMPLE DATA</span></h2>
+      <p class="small">Intent: "Show monthly sales revenue as a chart" ? <code>get_sales_summary</code> ? <code>ui://stockroom/sales-chart.html</code> ? <a href="/preview/widget.html?id=sales-chart">open page</a></p>
+      <div class="bars">
+        <div class="bar-wrap"><div class="bar-val">$9.8k</div><div class="bar" style="height:39%"></div><div class="bar-label">2025-11</div></div>
+        <div class="bar-wrap"><div class="bar-val">$12.4k</div><div class="bar" style="height:50%"></div><div class="bar-label">2025-12</div></div>
+        <div class="bar-wrap"><div class="bar-val">$15.1k</div><div class="bar" style="height:61%"></div><div class="bar-label">2026-01</div></div>
+        <div class="bar-wrap"><div class="bar-val">$18.9k</div><div class="bar" style="height:76%"></div><div class="bar-label">2026-02</div></div>
+        <div class="bar-wrap"><div class="bar-val">$21.3k</div><div class="bar" style="height:85%"></div><div class="bar-label">2026-03</div></div>
+        <div class="bar-wrap"><div class="bar-val">$24.9k</div><div class="bar" style="height:100%"></div><div class="bar-label">2026-04</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>3) Orders Table <span class="tag sample">SAMPLE DATA</span></h2>
+      <p class="small">Intent: "List recent orders" ? <code>list_orders</code> ? <code>ui://stockroom/orders-table.html</code> ? <a href="/preview/widget.html?id=orders-table">open page</a></p>
+      <table>
+        <thead><tr><th>Order</th><th>Customer</th><th>Date</th><th>Total</th><th>Status</th></tr></thead>
+        <tbody>
+          <tr><td>#1042</td><td>Acme Corp</td><td>2026-04-04</td><td>$1,240.00</td><td>paid</td></tr>
+          <tr><td>#1041</td><td>Northwind</td><td>2026-04-03</td><td>$890.50</td><td>pending</td></tr>
+          <tr><td>#1040</td><td>Contoso</td><td>2026-04-03</td><td>$2,100.00</td><td>paid</td></tr>
+          <tr><td>#1039</td><td>Globex</td><td>2026-04-02</td><td>$450.00</td><td>shipped</td></tr>
+          <tr><td>#1038</td><td>Initech</td><td>2026-04-01</td><td>$3,200.00</td><td>paid</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>4) Order Form <span class="tag sample">SAMPLE DATA</span></h2>
+      <p class="small">Intent: "Create a new order" ? <code>create_order</code> (no args) ? <code>ui://stockroom/order-form.html</code> ? <a href="/preview/widget.html?id=order-form">open page</a></p>
+      <label>Customer</label>
+      <select><option>Acme Corp (cust_001)</option><option>Northwind (cust_002)</option><option>Contoso (cust_003)</option></select>
+      <label>Product</label>
+      <select><option>Acme Widget Pro ? $49.00</option><option>Widget Basic ? $19.00</option><option>Service Plan ? $199.00</option></select>
+      <label>Quantity</label>
+      <input type="number" value="2" />
+      <div class="btn">Create order (preview only)</div>
+      <p class="small" style="margin-top:10px">Real form submits via MCP tool call to <code>create_order</code> with tenant-scoped write.</p>
+    </div>
+
+    <div class="card">
+      <h2>5) Task Status <span class="tag sample">SAMPLE DATA</span></h2>
+      <p class="small">Intent: "Show the latest sales report" / task progress ? <code>generate_sales_report</code> / <code>tasks_get</code> ? <code>ui://stockroom/task-status.html</code> ? <a href="/preview/widget.html?id=task-status">open page</a></p>
+      <div class="status"><div class="dot"></div><div><strong>working</strong> ? Sales report task <code>task_123</code></div></div>
+      <div class="section">
+        <div><strong>Workflow:</strong> stockroom-step19-sales-report</div>
+        <div><strong>Step:</strong> aggregating monthly totals</div>
+        <div><strong>Progress:</strong> 2/4 steps complete</div>
+        <div style="margin-top:10px;background:#223055;border-radius:999px;height:10px;overflow:hidden"><div style="width:50%;height:100%;background:linear-gradient(90deg,#6ea0ff,#53d4a7)"></div></div>
+      </div>
+      <p class="small">Real status comes from Cloudflare Workflow + Neon report row via MCP Tasks.</p>
+    </div>
+
+    <div class="card">
+      <h2>6) Report <span class="tag sample">SAMPLE DATA</span></h2>
+      <p class="small">Intent: "View my current draft" / "Show import status" / "Show latest sales report" ? <code>view_draft</code> / <code>get_import_status</code> / <code>get_report_status</code> ? <code>ui://stockroom/report.html</code> ? <a href="/preview/widget.html?id=report">open page</a></p>
+      <div><strong>Import status</strong> <span class="small">? import_7f3a</span></div>
+      <div class="section">
+        <div><strong>Progress</strong></div>
+        <ul>
+          <li>Status: completed</li>
+          <li>Rows: 120/120</li>
+          <li>Succeeded: 118</li>
+          <li>Failed: 2</li>
+        </ul>
+      </div>
+      <div class="section">
+        <div><strong>Notes</strong></div>
+        <ul>
+          <li>Failed rows: missing customer_id (row 14), invalid quantity (row 77)</li>
+          <li>Source: Neon imports table + queue processing (tenant-scoped)</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <h2>Actual Generated Widget Artifacts (Real Files)</h2>
+  <p>These are the <strong>real generated MCP App widget HTML bundles</strong> produced by <code>npm run build:widgets</code> (actual Step 19 implementation). This preview page provides a local MCP Apps host bridge (postMessage) and sends sample <code>toolResult</code> data so the real bundles render. Without this host, standalone open times out.</p>
+  <div class="iframes">
+    <div class="card"><h3>KPI Card (real bundle) <a href="/preview/widget.html?id=kpi-card" style="font-size:12px">open</a></h3><iframe data-widget="kpi-card" src="../src/widgets/kpi-card.html" title="KPI Card"></iframe></div>
+    <div class="card"><h3>Sales Chart (real bundle) <a href="/preview/widget.html?id=sales-chart" style="font-size:12px">open</a></h3><iframe data-widget="sales-chart" src="../src/widgets/sales-chart.html" title="Sales Chart"></iframe></div>
+    <div class="card"><h3>Orders Table (real bundle) <a href="/preview/widget.html?id=orders-table" style="font-size:12px">open</a></h3><iframe data-widget="orders-table" src="../src/widgets/orders-table.html" title="Orders Table"></iframe></div>
+    <div class="card"><h3>Order Form (real bundle) <a href="/preview/widget.html?id=order-form" style="font-size:12px">open</a></h3><iframe data-widget="order-form" src="../src/widgets/order-form.html" title="Order Form"></iframe></div>
+    <div class="card"><h3>Task Status (real bundle) <a href="/preview/widget.html?id=task-status" style="font-size:12px">open</a></h3><iframe data-widget="task-status" src="../src/widgets/task-status.html" title="Task Status"></iframe></div>
+    <div class="card"><h3>Report (real bundle) <a href="/preview/widget.html?id=report" style="font-size:12px">open</a></h3><iframe data-widget="report" src="../src/widgets/report.html" title="Report"></iframe></div>
+  </div>
+
+  <div class="banner" style="margin-top:20px">
+    <strong>External infrastructure required for live (non-sample) behavior:</strong> deployed Step 19 Worker URL, dedicated Neon branch/Hyperdrive, D1/KV/Queue/Workflow bindings, MCP OAuth/auth session, and Claude/ChatGPT MCP client for real model-driven intent routing. These are not available/configured in this local preview.
+  </div>
+</div>
+
+
+</body>
+</html>

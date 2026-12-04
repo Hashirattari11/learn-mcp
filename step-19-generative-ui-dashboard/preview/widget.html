@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Step 19 Widget Preview</title>
+<style>
+  :root{--bg:#0b1020;--panel:#121a2f;--panel2:#18223d;--line:#2a365f;--text:#eef3ff;--muted:#a9b7d9;--good:#3ddc97;--warn:#ffcc66;--bad:#ff7b7b;--accent:#7aa2ff;}
+  *{box-sizing:border-box} body{margin:0;font-family:Inter,Segoe UI,Arial,sans-serif;background:linear-gradient(180deg,#0b1020,#0f1730);color:var(--text)}
+  .wrap{max-width:1400px;margin:0 auto;padding:24px}
+  h1{margin:0 0 6px;font-size:28px} h2{margin:0 0 10px;font-size:18px} h3{margin:0 0 8px;font-size:15px}
+  p{color:var(--muted);line-height:1.5} .banner{background:#1a2748;border:1px solid #3a5ea8;padding:12px 14px;border-radius:12px;margin:16px 0}
+  .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:18px 0}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;min-width:0}
+  .tag{display:inline-block;font-size:11px;padding:4px 8px;border-radius:999px;background:#203055;border:1px solid #3a4f86;color:#cfe0ff;margin-right:6px}
+  .tag.sample{background:#3a2a12;border-color:#8a6530;color:#ffdca8}
+  .tag.real{background:#12301f;border-color:#2f7a52;color:#baf0d4}
+  .kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+  .kpi{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px}
+  .kpi .label{font-size:12px;color:var(--muted)} .kpi .value{font-size:24px;font-weight:700;margin-top:6px}
+  table{width:100%;border-collapse:collapse;font-size:13px} th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
+  th{color:var(--muted);font-weight:600}
+  .bars{display:flex;align-items:flex-end;gap:10px;height:220px;padding-top:10px}
+  .bar-wrap{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%}
+  .bar{width:100%;background:linear-gradient(180deg,#8ab4ff,#4f7df0);border-radius:8px 8px 0 0;min-height:4px}
+  .bar-label{font-size:11px;color:var(--muted)} .bar-val{font-size:11px;color:#d7e5ff}
+  label{display:block;font-size:12px;color:var(--muted);margin:8px 0 4px}
+  input,select{width:100%;padding:9px 10px;border-radius:10px;border:1px solid var(--line);background:#0f1730;color:var(--text)}
+  .btn{display:inline-block;margin-top:12px;padding:9px 12px;border-radius:10px;background:#2b5fd9;color:white;font-size:13px}
+  .status{display:flex;gap:10px;align-items:center}.dot{width:10px;height:10px;border-radius:50%;background:var(--warn)}
+  .section{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)} ul{margin:6px 0 0 18px;color:var(--muted)}
+  .map{width:100%;font-size:13px} .map td,.map th{vertical-align:top}
+  .iframes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+  iframe{width:100%;height:420px;border:1px solid var(--line);border-radius:12px;background:white}
+  .small{font-size:12px;color:var(--muted)}
+  code{background:#0d1530;padding:2px 5px;border-radius:6px}
+  a{color:#9ec1ff}
+  @media (max-width:1000px){.grid,.iframes,.kpis{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1 id="title">Step 19 ? Widget Preview</h1>
+  <p id="desc" class="small"></p>
+  
+  <div class="card" style="margin-bottom:16px">
+    <strong>Navigation (actual local routes):</strong>
+    <span style="margin-left:8px"></span>
+    <a href="/preview/index.html" style="color:#9ec1ff;margin-right:10px">Home / all widgets</a>
+    <a href="/preview/widget.html?id=kpi-card" style="color:#9ec1ff;margin-right:10px">KPI Card</a>
+    <a href="/preview/widget.html?id=sales-chart" style="color:#9ec1ff;margin-right:10px">Sales Chart</a>
+    <a href="/preview/widget.html?id=orders-table" style="color:#9ec1ff;margin-right:10px">Orders Table</a>
+    <a href="/preview/widget.html?id=order-form" style="color:#9ec1ff;margin-right:10px">Order Form</a>
+    <a href="/preview/widget.html?id=task-status" style="color:#9ec1ff;margin-right:10px">Task Status</a>
+    <a href="/preview/widget.html?id=report" style="color:#9ec1ff;margin-right:10px">Report</a>
+  </div>
+<script>
+const SAMPLES = {"kpi-card":{"content":[{"type":"text","text":"Dashboard snapshot ready."}],"structuredContent":{"title":"Sales dashboard snapshot","subtitle":"Company-scoped live KPIs (sample data)","kpis":[{"label":"Total revenue","value":"$128,430","tone":"neutral"},{"label":"Orders","value":"342","tone":"neutral"},{"label":"Customers","value":"87","tone":"neutral"},{"label":"Top product","value":"Acme Widget Pro","tone":"good"},{"label":"Revenue 2026-04","value":"$24,980","tone":"neutral"}]}},"sales-chart":{"content":[{"type":"text","text":"Sales summary."}],"structuredContent":{"groupBy":"month","result":[{"label":"2025-11","revenue":9800},{"label":"2025-12","revenue":12400},{"label":"2026-01","revenue":15100},{"label":"2026-02","revenue":18900},{"label":"2026-03","revenue":21300},{"label":"2026-04","revenue":24900}]}},"orders-table":{"content":[{"type":"text","text":"Orders page 1."}],"structuredContent":{"result":{"items":[{"order_id":"#1042","order_date":"2026-04-04","customer":"Acme Corp","total":1240},{"order_id":"#1041","order_date":"2026-04-03","customer":"Northwind","total":890.5},{"order_id":"#1040","order_date":"2026-04-03","customer":"Contoso","total":2100},{"order_id":"#1039","order_date":"2026-04-02","customer":"Globex","total":450},{"order_id":"#1038","order_date":"2026-04-01","customer":"Initech","total":3200}],"nextCursor":null}}},"order-form":{"content":[{"type":"text","text":"Order form ready."}],"structuredContent":{"mode":"form","customers":[{"customer_id":"cust_001","name":"Acme Corp"},{"customer_id":"cust_002","name":"Northwind"},{"customer_id":"cust_003","name":"Contoso"}],"products":[{"product_id":"prod_001","name":"Acme Widget Pro","list_price":49},{"product_id":"prod_002","name":"Widget Basic","list_price":19},{"product_id":"prod_003","name":"Service Plan","list_price":199}]}},"task-status":{"content":[{"type":"text","text":"Task status."}],"structuredContent":{"result":{"task":{"taskId":"task_123","status":"working","statusMessage":"Aggregating monthly totals","progress":{"current":2,"total":4,"message":"Aggregating monthly totals"},"updatedAt":"2026-04-04T10:00:00Z"},"year":2026}}},"report":{"content":[{"type":"text","text":"Import status."}],"structuredContent":{"title":"Import status","subtitle":"import_7f3a","summary":"CSV import completed with 2 row errors.","sections":[{"heading":"Progress","items":["Status: completed","Rows: 120/120","Succeeded: 118","Failed: 2"]},{"heading":"Notes","items":["Failed rows: missing customer_id (row 14), invalid quantity (row 77)","Source: Neon imports table + queue processing (tenant-scoped)"]}]}}};
+const WIDGET_NAMES = {
+  'kpi-card.html':'kpi-card','sales-chart.html':'sales-chart','orders-table.html':'orders-table','order-form.html':'order-form','task-status.html':'task-status','report.html':'report'
+};
+function widgetNameFromSrc(src){
+  if(!src) return null;
+  try { const u=new URL(src, location.href); const base=u.pathname.split('/').pop(); return WIDGET_NAMES[base] || null; } catch { return null; }
+}
+function findWidgetName(source){
+  const iframes = Array.from(document.querySelectorAll('iframe[data-widget]'));
+  for(const f of iframes){ if(f.contentWindow===source && f.dataset.widget) return f.dataset.widget; }
+  // fallback by src
+  for(const f of document.querySelectorAll('iframe')){
+    if(f.contentWindow===source) return widgetNameFromSrc(f.getAttribute('src')) || (f.dataset.widget || null);
+  }
+  // single-widget page fallback
+  const qp = new URLSearchParams(location.search).get('id');
+  if(qp && SAMPLES[qp]) return qp;
+  return null;
+}
+window.addEventListener('message', (event) => {
+  const d = event.data;
+  if(!d || d.jsonrpc !== '2.0') return;
+  const name = findWidgetName(event.source);
+  if(d.method === 'ui/initialize'){
+    const result = {
+      protocolVersion: (d.params && d.params.protocolVersion) || '2025-11-21',
+      hostInfo: { name: 'Stockroom Local Preview', version: '1.0.0' },
+      hostCapabilities: {},
+      hostContext: { theme: 'light', locale: 'en-US', displayMode: 'inline', containerDimensions: { width: 800, height: 600 } }
+    };
+    event.source.postMessage({ jsonrpc:'2.0', id: d.id, result }, '*');
+    // send tool result after init
+    const sample = name ? SAMPLES[name] : null;
+    if(sample){
+      setTimeout(() => {
+        event.source.postMessage({ jsonrpc:'2.0', method:'ui/notifications/tool-result', params: sample }, '*');
+      }, 50);
+    }
+    return;
+  }
+  if(d.method === 'ui/notifications/initialized'){
+    const sample = name ? SAMPLES[name] : null;
+    if(sample){
+      event.source.postMessage({ jsonrpc:'2.0', method:'ui/notifications/tool-result', params: sample }, '*');
+    }
+    return;
+  }
+  // handle tool calls from widgets (preview mock)
+  if(d.method === 'tools/call' && d.id !== undefined){
+    const tool = d.params && d.params.name;
+    let result;
+    if(tool === 'list_orders'){
+      result = SAMPLES['orders-table'];
+    } else if(tool === 'create_order'){
+      result = { content:[{type:'text',text:'Order created.'}], structuredContent:{ result:{ orderId:'ord_preview_1001' } } };
+    } else {
+      result = { content:[{type:'text',text:'Preview mock response.'}], structuredContent:{ ok:true, tool } };
+    }
+    event.source.postMessage({ jsonrpc:'2.0', id:d.id, result }, '*');
+    return;
+  }
+  // respond to any other request to avoid hangs
+  if(d.id !== undefined && d.method){
+    event.source.postMessage({ jsonrpc:'2.0', id:d.id, result:{} }, '*');
+  }
+});
+</script>
+  <div class="card">
+    <div id="meta" class="small" style="margin-bottom:10px"></div>
+    <iframe id="frame" data-widget="" src="" title="Widget" style="width:100%;height:640px;border:1px solid var(--line);border-radius:12px;background:white"></iframe>
+    <p class="small" style="margin-top:10px">This is the real generated MCP App widget bundle. The page provides a local MCP Apps host bridge and sends sample toolResult data.</p>
+  </div>
+</div>
+<script>
+const params = new URLSearchParams(location.search);
+const id = params.get('id') || 'kpi-card';
+const names = {
+  'kpi-card': 'KPI Card',
+  'sales-chart': 'Sales Chart',
+  'orders-table': 'Orders Table',
+  'order-form': 'Order Form',
+  'task-status': 'Task Status',
+  'report': 'Report'
+};
+const label = names[id] || id;
+document.getElementById('title').textContent = 'Step 19 ? ' + label + ' (Real Widget Bundle)';
+document.getElementById('desc').textContent = 'Local preview route: /preview/widget.html?id=' + id;
+document.getElementById('meta').innerHTML = '<span class="tag real">REAL BUNDLE</span> <span class="tag sample">SAMPLE TOOL RESULT</span> Source: <code>src/widgets/' + id + '.html</code> ? <a href="../src/widgets/' + id + '.html" target="_blank">open raw bundle</a> (standalone will timeout without host)';
+const frame = document.getElementById('frame');
+frame.dataset.widget = id;
+frame.src = '../src/widgets/' + id + '.html';
+frame.title = label;
+</script>
+
+
+</body>
+</html>
