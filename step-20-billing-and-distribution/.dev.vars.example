@@ -1,0 +1,10 @@
+BETTER_AUTH_SECRET=replace-with-random-secret
+BETTER_AUTH_URL=http://localhost:8787
+MCP_RESOURCE_URL=http://localhost:8787/mcp
+DEV_NEON_URL=postgres://user:password@host/db
+STRIPE_SECRET_KEY=sk_test_replace_me
+STRIPE_WEBHOOK_SECRET=whsec_replace_me
+STRIPE_PRICE_PRO=price_replace_me_pro
+STRIPE_PRICE_TEAM=price_replace_me_team
+BILLING_REQUEST_STATE_SECRET=replace-with-random-hmac-secret
+PUBLIC_BASE_URL=http://localhost:8787
