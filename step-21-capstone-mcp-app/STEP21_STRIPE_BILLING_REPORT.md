@@ -50,6 +50,18 @@ Verify the configured prices are exactly monthly and correctly priced:
 STRIPE_SECRET_KEY=sk_test_... STRIPE_PRICE_STARTER=... STRIPE_PRICE_GROWTH=... STRIPE_PRICE_BUSINESS=... npm run stripe:verify
 ```
 
+## Payments (one-off) for sales orders
+
+- `POST /api/app/sales-orders/:id/pay` creates a Stripe Checkout Session in `payment` mode.
+- The amount is the database total of the sales order (`sales_order_items`), never a client value.
+- Migration `006_sales_order_payments.sql`: `sales_orders.payment_status`,
+  `stripe_checkout_session_id`, `stripe_payment_intent_id`, `paid_at`, plus
+  `payment_checkout_sessions` (RLS enabled and forced) and a narrow
+  `payment_checkout_lookup` function for the webhook path.
+- `checkout.session.completed` marks the order paid only when the verified session's
+  `amount_total` and `currency` match the stored record.
+- Orders UI shows a Payment badge and a "Collect payment" action.
+
 ## Checkout flow
 
 - `POST /api/app/billing/checkout` with `{ "plan": "starter|growth|business" }`.
@@ -108,11 +120,13 @@ All four tables have RLS enabled and forced with tenant policies on
 ## Verification performed
 
 - `npm run typecheck`: pass.
-- Test suite: **84 passed, 1 skipped** (14 files), including new billing tests:
+- Test suite: **89 passed, 1 skipped** (15 files), including billing and payments tests:
   exact plan prices, price-ID mapping, active-only entitlements, signature verification,
   unsigned rejection, metadata cannot select an organization, duplicate events,
   server-side price selection, non-admin refusal, unconfigured price refusal,
-  subscription state storage under tenant context, billing page content.
+  subscription state storage under tenant context, billing page content,
+  DB-sourced payment amounts, membership refusal, paid-only-on-webhook, amount mismatch
+  rejection.
 - Live staging checks:
   - `/app/billing` renders (HTTP 200) with all four plans and Billing navigation.
   - `/api/app/billing` returns the tenant's real plan data.

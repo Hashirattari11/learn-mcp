@@ -606,9 +606,14 @@ export async function handleStripeWebhook(env: BillingDbEnv, request: Request): 
   // metadata or client input.
   let orgId: string | null = null;
   let checkout: CheckoutSessionRecord | null = null;
+  let payment: { org_id: string; so_id: string; status: string; amount_cents: number; currency: string } | null = null;
   if (isCheckout) {
     checkout = await getCheckoutSessionById(env, String(obj.id || ""));
-    orgId = checkout?.org_id ?? null;
+    if (!checkout) {
+      const { getPaymentCheckoutSessionById } = await import("./payments-service");
+      payment = await getPaymentCheckoutSessionById(env, String(obj.id || ""));
+    }
+    orgId = checkout?.org_id ?? payment?.org_id ?? null;
   } else if (isSubscriptionEvent) {
     orgId = (await orgForSubscription(env, obj.id)) ?? (await orgForCustomer(env, obj.customer));
   } else if (isInvoice) {
@@ -630,6 +635,32 @@ export async function handleStripeWebhook(env: BillingDbEnv, request: Request): 
   }
 
   if (isCheckout) {
+    if (payment) {
+      const sessionId = String(obj.id || "");
+      if (eventType === "checkout.session.completed" || eventType === "checkout.session.async_payment_succeeded") {
+        const isPaid = obj.payment_status === "paid" || eventType === "checkout.session.async_payment_succeeded";
+        if (!isPaid) {
+          await markStripeEvent(env, eventId, "processed", "payment_pending");
+          return { ok: true, status: 200, message: "Payment pending", applied: false, reason: "payment_pending" };
+        }
+        // The verified session must match the amount we stored from the DB.
+        if (Number(obj.amount_total) !== Number(payment.amount_cents) || String(obj.currency || "usd") !== payment.currency) {
+          await markStripeEvent(env, eventId, "rejected", "amount_or_currency_mismatch");
+          return { ok: true, status: 200, message: "Payment amount mismatch ignored", applied: false, reason: "amount_mismatch" };
+        }
+        const { markPaymentSessionPaid } = await import("./payments-service");
+        await markPaymentSessionPaid(env, sessionId, obj.payment_intent ?? null);
+        return { ok: true, status: 200, message: "Payment completed", applied: true };
+      }
+      if (eventType === "checkout.session.async_payment_failed" || eventType === "checkout.session.expired") {
+        const { markPaymentSessionFailed } = await import("./payments-service");
+        await markPaymentSessionFailed(env, sessionId, eventType.endsWith("expired") ? "expired" : "failed");
+        await markStripeEvent(env, eventId, "processed", "payment_not_completed");
+        return { ok: true, status: 200, message: "Payment failure recorded", applied: false };
+      }
+      await markStripeEvent(env, eventId, "processed", "payment_checkout_event_ignored");
+      return { ok: true, status: 200, message: "Payment checkout event ignored", applied: false };
+    }
     if (!checkout) return { ok: true, status: 200, message: "Unknown checkout session ignored", applied: false, reason: "unknown_session" };
     if (eventType === "checkout.session.completed" || eventType === "checkout.session.async_payment_succeeded") {
       const subId = typeof obj.subscription === "string" ? obj.subscription : null;

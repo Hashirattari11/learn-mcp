@@ -24,6 +24,7 @@ import {
 
 import { listCustomers, createCustomer, listSalesOrders, getSalesOrder, createSalesOrder, updateSalesOrderStatus } from "./sales-service";
 import { createBillingPortalSession, createUpgradeCheckoutSession, getBillingPageData, isPaidPlan, type BillingDbEnv, type PaidPlanName } from "./billing";
+import { createSalesOrderPayment } from "./payments-service";
 
 type Auth = ReturnType<typeof createAuth>;
 
@@ -40,6 +41,7 @@ function errRes(error: unknown): Response {
     e.code === "FORBIDDEN" ? 403 :
     e.code === "NOT_FOUND" ? 404 :
     e.code === "CONFLICT" ? 409 :
+    e.code === "BILLING_NOT_CONFIGURED" ? 503 :
     e.code === "VALIDATION" || e.code === "INVALID_TRANSITION" || e.code === "INSUFFICIENT_STOCK" ? 400 :
     500;
   return json({ ok: false, error: { code: e.code, message: e.message, recoverable: e.recoverable } }, status);
@@ -214,6 +216,7 @@ export async function handleAppApi(request: Request, authEnv: AuthEnv, auth: Aut
       if (method === "POST" && tail.length === 1) return json({ ok: true, data: await createSalesOrder(authEnv, tenant, await readJson<any>(request)) }, 201);
       if (tail.length === 2 && method === "GET") return json({ ok: true, data: await getSalesOrder(authEnv, tenant, requireUuid(tail[1], 'id')) });
       if (tail.length === 3 && tail[2] === "status" && method === "POST") return json({ ok: true, data: await updateSalesOrderStatus(authEnv, tenant, requireUuid(tail[1], 'id'), await readJson<any>(request)) });
+      if (tail.length === 3 && tail[2] === "pay" && method === "POST") return json({ ok: true, data: await createSalesOrderPayment(authEnv as BillingDbEnv, tenant, requireUuid(tail[1], 'id')) });
     }
     // BILLING (plan changes happen only through verified Stripe webhooks)
     if (tail[0] === "billing") {
