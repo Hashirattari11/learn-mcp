@@ -157,3 +157,96 @@ export function renderSettingsPage(orgName: string, orgId: string): string {
     </div>
   </div></section>`;
 }
+
+const PLAN_ROWS: Array<{ id: string; label: string; price: number; limit: number; features: string[] }> = [
+  { id: "free", label: "Free Beta", price: 0, limit: 200, features: ["Inventory workspace", "MCP tools with monthly usage limit", "Community support"] },
+  { id: "starter", label: "Starter", price: 19, limit: 5000, features: ["Everything in Free Beta", "Higher monthly MCP usage", "Email support"] },
+  { id: "growth", label: "Growth", price: 49, limit: 25000, features: ["Everything in Starter", "Higher monthly MCP usage", "Priority support"] },
+  { id: "business", label: "Business", price: 99, limit: 100000, features: ["Everything in Growth", "Highest monthly MCP usage", "Priority support"] },
+];
+
+export function renderBillingPage(): string {
+  const cards = PLAN_ROWS.map((p) => `<div class="plan-card" data-plan-card="${esc(p.id)}">
+      <div class="plan-name">${esc(p.label)}</div>
+      <div class="plan-price">$${p.price}<span>/mo</span></div>
+      <div class="plan-limit">${p.limit.toLocaleString("en-US")} MCP tool calls / month</div>
+      <ul class="plan-features">${p.features.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>
+      ${p.id === "free"
+        ? `<button class="btn" type="button" disabled>Included</button>`
+        : `<button class="btn" type="button" data-upgrade="${esc(p.id)}">Choose ${esc(p.label)}</button>`}
+    </div>`).join("");
+  return `${pageHeader("Workspace", "Billing", "Monthly subscription for your Stockroom workspace. Prices are set by the server; plan access changes only after Stripe confirms payment by verified webhook.", "")}
+  <div id="msg" class="notice" style="display:none;margin-bottom:16px;"></div>
+  <section class="section-card" style="margin-bottom:18px;"><div class="section-head"><div><h2 class="section-title">Current plan</h2><p class="section-sub">Effective access is based on your verified subscription status.</p></div></div>
+  <div class="section-body">
+    <div class="grid-form">
+      <div class="field"><span class="muted">Plan</span><div id="curPlan">Loading…</div></div>
+      <div class="field"><span class="muted">Price</span><div id="curPrice">Loading…</div></div>
+      <div class="field"><span class="muted">Subscription status</span><div id="curStatus">Loading…</div></div>
+      <div class="field"><span class="muted">Renews / period end</span><div id="curRenew">Loading…</div></div>
+      <div class="field"><span class="muted">Monthly tool-call limit</span><div id="curLimit">Loading…</div></div>
+      <div class="field"><span class="muted">Cancellation</span><div id="curCancel">Loading…</div></div>
+    </div>
+    <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;">
+      <button class="btn" type="button" id="portalBtn" style="display:none;">Manage subscription</button>
+      <a class="btn" href="/app/settings">Workspace settings</a>
+    </div>
+    <div class="notice" style="display:block;margin-top:14px;background:#f8fafc;border:1px solid #e6eaf1;color:#55657a;">Subscriptions are monthly only. No annual billing. Card details are entered on Stripe's hosted Checkout or Customer Portal, never in Stockroom.</div>
+  </div></section>
+  <section class="section-card"><div class="section-head"><div><h2 class="section-title">Choose a plan</h2><p class="section-sub">Upgrades open Stripe Checkout. Downgrades and cancellation are handled in the Customer Portal.</p></div></div>
+  <div class="section-body"><div class="plan-grid">${cards}</div></div></section>
+  <style>
+    .plan-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+    .plan-card{border:1px solid #e6eaf1;border-radius:14px;padding:16px;background:#fff;display:flex;flex-direction:column;gap:8px}
+    .plan-card.is-current{border-color:#b9c7ff;box-shadow:0 0 0 1px #b9c7ff inset}
+    .plan-name{font-weight:700;color:#24324a;font-size:15px}
+    .plan-price{font-size:28px;font-weight:800;color:#182235}
+    .plan-price span{font-size:13px;font-weight:600;color:#8a94a6}
+    .plan-limit{font-size:12px;color:#667085}
+    .plan-features{margin:6px 0 12px;padding-left:18px;color:#425166;font-size:13px;line-height:1.7;flex:1}
+    @media (max-width:900px){.plan-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media (max-width:560px){.plan-grid{grid-template-columns:1fr}}
+  </style>
+  <script>${base}
+  const msg = document.getElementById('msg');
+  const statusLabels = { active: 'Active', trialing: 'Trialing', past_due: 'Past due', canceled: 'Canceled', unpaid: 'Unpaid', incomplete: 'Incomplete', incomplete_expired: 'Expired', inactive: 'Inactive', paused: 'Paused' };
+  async function load(){
+    try {
+      const d = await api('/api/app/billing');
+      document.getElementById('curPlan').textContent = d.label + ' (' + d.plan + ')';
+      document.getElementById('curPrice').textContent = '$' + d.priceUsd + '/month';
+      document.getElementById('curStatus').textContent = statusLabels[d.subscriptionStatus] || d.subscriptionStatus;
+      document.getElementById('curRenew').textContent = d.currentPeriodEnd ? new Date(d.currentPeriodEnd).toLocaleDateString() : 'No active renewal';
+      document.getElementById('curLimit').textContent = Number(d.monthlyCallLimit).toLocaleString() + ' calls/month';
+      document.getElementById('curCancel').textContent = d.cancelAtPeriodEnd ? 'Cancels at period end' : 'Renews automatically';
+      document.querySelectorAll('[data-plan-card]').forEach((el) => el.classList.toggle('is-current', el.getAttribute('data-plan-card') === d.plan));
+      const portal = document.getElementById('portalBtn');
+      if (portal) { portal.style.display = (d.canManage && d.hasStripeCustomer) ? '' : 'none'; portal.disabled = !d.stripeConfigured; }
+      if (!d.stripeConfigured) showMsg(msg, 'Stripe is not configured on this deployment yet. Plans are shown but checkout is disabled until the owner adds the Stripe keys.', false);
+      document.querySelectorAll('[data-upgrade]').forEach((b) => {
+        const plan = b.getAttribute('data-upgrade');
+        const p = (d.plans || []).find((x) => x.plan === plan);
+        if (!p || !p.checkoutAvailable) { b.disabled = true; b.textContent = 'Not configured'; }
+        else if (!d.canManage) { b.disabled = true; b.textContent = 'Owner/admin only'; }
+        else { b.disabled = false; b.textContent = 'Choose ' + p.label; }
+      });
+      const params = new URLSearchParams(location.search);
+      if (params.get('checkout') === 'success') showMsg(msg, 'Checkout completed. Your plan updates only after Stripe confirms the payment by webhook (usually a few seconds). Refresh this page to see the new status.', true);
+      if (params.get('checkout') === 'cancel') showMsg(msg, 'Checkout canceled. No changes were made.', true);
+    } catch(e) { showMsg(msg, e.message, false); }
+  }
+  document.querySelectorAll('[data-upgrade]').forEach((b) => b.addEventListener('click', async () => {
+    const plan = b.getAttribute('data-upgrade');
+    b.disabled = true;
+    try { const res = await api('/api/app/billing/checkout', { method: 'POST', body: JSON.stringify({ plan }) }); if (res && res.url) location.href = res.url; }
+    catch(e) { showMsg(msg, e.message, false); b.disabled = false; }
+  }));
+  const portal = document.getElementById('portalBtn');
+  if (portal) portal.addEventListener('click', async () => {
+    portal.disabled = true;
+    try { const res = await api('/api/app/billing/portal', { method: 'POST', body: '{}' }); if (res && res.url) location.href = res.url; }
+    catch(e) { showMsg(msg, e.message, false); portal.disabled = false; }
+  });
+  load();
+  </script>`;
+}

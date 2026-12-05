@@ -62,7 +62,7 @@ export function registerBillingTools(server: McpServer, ctx: TenantContext, env:
       title: "Upgrade plan (Stripe Checkout)",
       description: "Create a Stripe Checkout session for upgrading the signed-in company's plan. Only company owners/admins may initiate upgrades. Returns a Stripe-hosted Checkout URL (open outside chat). No card details are collected in chat. The plan changes only after Stripe webhook confirms payment/subscription.",
       inputSchema: {
-        plan: z.enum(["pro", "team"]).describe("Target paid plan."),
+        plan: z.enum(["starter", "growth", "business"]).describe("Target paid plan (monthly subscription)."),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
       outputSchema: { result: z.record(z.string(), z.unknown()) },

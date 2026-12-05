@@ -1,27 +1,56 @@
-import { z } from "zod";
-import { untrustedDataBlock } from "./security";
 import { forTenant, getTenantClient, type DbEnv, type Queryable } from "./db/pg-client";
-import { isAdmin, tenantObjectName, type TenantContext } from "./tenant";
+import { isAdmin, type TenantContext } from "./tenant";
 import type { CompanyUsageResult } from "./durable-objects";
 
-export type PlanName = "free" | "pro" | "team";
-export type SubscriptionStatus = "inactive" | "active" | "trialing" | "past_due" | "canceled" | "unpaid" | "incomplete" | "incomplete_expired";
+// Monthly subscription plans only. Stripe is the source of truth for status;
+// the database mirrors it from verified webhook events.
+export type PlanName = "free" | "starter" | "growth" | "business";
+export type PaidPlanName = "starter" | "growth" | "business";
+export type SubscriptionStatus =
+  | "inactive" | "active" | "trialing" | "past_due" | "canceled" | "unpaid"
+  | "incomplete" | "incomplete_expired" | "paused";
 
 export interface PlanDef {
   name: PlanName;
   label: string;
-  monthlyPriceUsd: number; // test-mode estimate / display only
+  monthlyPriceUsd: number;
   monthlyCallLimit: number;
   features: string[];
 }
 
 export const PLANS: Record<PlanName, PlanDef> = {
-  free: { name: "free", label: "Free", monthlyPriceUsd: 0, monthlyCallLimit: 200, features: ["Core sales MCP tools", "Dashboard/widgets", "get_my_plan", "Community/test usage"] },
-  pro: { name: "pro", label: "Pro", monthlyPriceUsd: 29, monthlyCallLimit: 5000, features: ["Everything in Free", "Higher monthly usage", "Imports/reports/workflows for normal team use"] },
-  team: { name: "team", label: "Team", monthlyPriceUsd: 99, monthlyCallLimit: 25000, features: ["Everything in Pro", "Highest monthly usage", "Best for active teams"] },
+  free: {
+    name: "free",
+    label: "Free Beta",
+    monthlyPriceUsd: 0,
+    monthlyCallLimit: 200,
+    features: ["Inventory workspace", "MCP tools with monthly usage limit", "Community support"],
+  },
+  starter: {
+    name: "starter",
+    label: "Starter",
+    monthlyPriceUsd: 19,
+    monthlyCallLimit: 5_000,
+    features: ["Everything in Free Beta", "Higher monthly MCP usage", "Email support"],
+  },
+  growth: {
+    name: "growth",
+    label: "Growth",
+    monthlyPriceUsd: 49,
+    monthlyCallLimit: 25_000,
+    features: ["Everything in Starter", "Higher monthly MCP usage", "Priority support"],
+  },
+  business: {
+    name: "business",
+    label: "Business",
+    monthlyPriceUsd: 99,
+    monthlyCallLimit: 100_000,
+    features: ["Everything in Growth", "Highest monthly MCP usage", "Priority support"],
+  },
 };
 
-export const PLAN_ORDER: PlanName[] = ["free", "pro", "team"];
+export const PLAN_ORDER: PlanName[] = ["free", "starter", "growth", "business"];
+export const PAID_PLANS: PaidPlanName[] = ["starter", "growth", "business"];
 
 export interface CompanyBillingRow {
   org_id: string;
@@ -37,26 +66,54 @@ export interface CompanyBillingRow {
   updated_at: string;
 }
 
+export type BillingDbEnv = DbEnv & {
+  STRIPE_SECRET_KEY?: string;
+  STRIPE_WEBHOOK_SECRET?: string;
+  STRIPE_PRICE_STARTER?: string;
+  STRIPE_PRICE_GROWTH?: string;
+  STRIPE_PRICE_BUSINESS?: string;
+  PUBLIC_BASE_URL?: string;
+  BETTER_AUTH_URL?: string;
+};
+
 export function planFromName(name: string | null | undefined): PlanName {
-  if (name === "pro" || name === "team" || name === "free") return name;
+  if (name === "starter" || name === "growth" || name === "business" || name === "free") return name;
   return "free";
 }
 
-export function planDef(plan: PlanName): PlanDef { return PLANS[plan]; }
+export function isPaidPlan(plan: string | null | undefined): plan is PaidPlanName {
+  return plan === "starter" || plan === "growth" || plan === "business";
+}
 
+export function planDef(plan: PlanName): PlanDef { return PLANS[plan]; }
 export function limitForPlan(plan: PlanName): number { return PLANS[plan].monthlyCallLimit; }
+
+export function priceIdForPlan(env: BillingDbEnv, plan: PlanName): string | null {
+  if (plan === "starter") return env.STRIPE_PRICE_STARTER || null;
+  if (plan === "growth") return env.STRIPE_PRICE_GROWTH || null;
+  if (plan === "business") return env.STRIPE_PRICE_BUSINESS || null;
+  return null;
+}
+
+export function planForPriceId(env: BillingDbEnv, priceId: string | null | undefined): PlanName | null {
+  if (!priceId) return null;
+  if (env.STRIPE_PRICE_STARTER && priceId === env.STRIPE_PRICE_STARTER) return "starter";
+  if (env.STRIPE_PRICE_GROWTH && priceId === env.STRIPE_PRICE_GROWTH) return "growth";
+  if (env.STRIPE_PRICE_BUSINESS && priceId === env.STRIPE_PRICE_BUSINESS) return "business";
+  return null;
+}
 
 export function isActiveSubscription(status: string | null | undefined): boolean {
   return status === "active" || status === "trialing";
 }
 
+// Paid access requires a paid plan AND an active/trialing subscription,
+// itself mirrored from verified Stripe webhooks. A redirect alone never grants access.
 export function effectivePlan(row: CompanyBillingRow | null): PlanName {
   if (!row) return "free";
   const p = planFromName(row.plan);
   if (p === "free") return "free";
-  // Paid plan requires active/trialing subscription; canceled/unpaid/etc falls back to free.
   if (isActiveSubscription(row.subscription_status)) return p;
-  // If cancel_at_period_end and still within period and active-ish, handled by status; otherwise free.
   return "free";
 }
 
@@ -105,15 +162,14 @@ export type BillingGateResult = {
 };
 
 function baseUrl(env: DbEnv): string {
-  const u = (env as any).PUBLIC_BASE_URL || (env as any).BETTER_AUTH_URL || "";
+  const u = (env as BillingDbEnv).PUBLIC_BASE_URL || (env as BillingDbEnv).BETTER_AUTH_URL || "";
   return String(u).replace(/\/$/, "");
 }
 
 export function upgradeUrlFor(env: DbEnv, plan?: PlanName): string {
-  // Plain link fallback. Real checkout is created server-side by upgrade_plan tool.
   const b = baseUrl(env);
-  const p = plan ? `?plan=${encodeURIComponent(plan)}` : "";
-  return b ? `${b}/billing/upgrade${p}` : `/billing/upgrade${p}`;
+  const p = plan && plan !== "free" ? `?plan=${encodeURIComponent(plan)}` : "";
+  return b ? `${b}/app/billing${p}` : `/app/billing${p}`;
 }
 
 export async function checkAndCountToolCall(env: DbEnv, ctx: TenantContext, toolName: string): Promise<BillingGateResult> {
@@ -126,13 +182,12 @@ export async function checkAndCountToolCall(env: DbEnv, ctx: TenantContext, tool
   const nowIso = new Date().toISOString();
   let usage: CompanyUsageResult;
   if (!stub) {
-    // test fallback: allow but report unknown usage
     usage = { allowed: true, count: 0, limit, remaining: limit, periodKey: periodKeyNow(), resetAt: periodResetIso() };
   } else {
     usage = await stub.checkAndConsume({ orgId: ctx.orgId, limit, nowIso });
   }
 
-  // Recovery tools remain callable so the user can see status / get upgrade link.
+  // Recovery tools stay callable so a blocked user can still see status / upgrade.
   const recoveryTools = new Set(["get_my_plan", "upgrade_plan"]);
   const blocked = !usage.allowed && !recoveryTools.has(toolName);
 
@@ -145,9 +200,9 @@ export async function checkAndCountToolCall(env: DbEnv, ctx: TenantContext, tool
     remaining: usage.remaining,
     periodKey: usage.periodKey,
     resetAt: usage.resetAt,
-    upgradeUrl: upgradeUrlFor(env, plan === "team" ? "team" : "pro"),
+    upgradeUrl: upgradeUrlFor(env, plan === "business" ? "business" : plan === "free" ? "starter" : "growth"),
     message: blocked
-      ? `Monthly plan limit reached for ${def.label} (${usage.count}/${limit} tool calls used in ${usage.periodKey}). Usage resets at ${usage.resetAt}. Upgrade your plan to continue: ${upgradeUrlFor(env, plan === "team" ? "team" : "pro")}`
+      ? `Monthly plan limit reached for ${def.label} (${usage.count}/${limit} tool calls used in ${usage.periodKey}). Usage resets at ${usage.resetAt}. Upgrade your plan to continue: ${upgradeUrlFor(env, "starter")}`
       : undefined,
   };
 }
@@ -170,17 +225,23 @@ export function billingBlockedResult(gate: BillingGateResult) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Plan / usage summary
+// ---------------------------------------------------------------------------
 
-export type BillingDbEnv = DbEnv & { STRIPE_SECRET_KEY?: string; STRIPE_WEBHOOK_SECRET?: string; STRIPE_PRICE_PRO?: string; STRIPE_PRICE_TEAM?: string; PUBLIC_BASE_URL?: string; BETTER_AUTH_URL?: string };
-
-export async function getPlanUsage(env: BillingDbEnv, ctx: TenantContext): Promise<BillingGateResult & { features: string[]; label: string; priceUsd: number; canUpgrade: boolean; }> {
+export async function getPlanUsage(env: BillingDbEnv, ctx: TenantContext): Promise<BillingGateResult & {
+  features: string[]; label: string; priceUsd: number; canUpgrade: boolean;
+  currentPeriodEnd: string | null; cancelAtPeriodEnd: boolean;
+}> {
   const row = await withTenantTx(env, ctx, (tx) => getBillingRow(tx, ctx.orgId));
   const plan = effectivePlan(row);
   const def = planDef(plan);
   const limit = row.monthly_call_limit > 0 ? row.monthly_call_limit : def.monthlyCallLimit;
   const stub = companyUsageStub(env, ctx.orgId);
   const nowIso = new Date().toISOString();
-  const usage = stub ? await stub.getUsage({ orgId: ctx.orgId, limit, nowIso }) : { allowed: true, count: 0, limit, remaining: limit, periodKey: periodKeyNow(), resetAt: periodResetIso() };
+  const usage = stub
+    ? await stub.getUsage({ orgId: ctx.orgId, limit, nowIso })
+    : { allowed: true, count: 0, limit, remaining: limit, periodKey: periodKeyNow(), resetAt: periodResetIso() };
   return {
     allowed: usage.count < limit,
     plan,
@@ -190,13 +251,116 @@ export async function getPlanUsage(env: BillingDbEnv, ctx: TenantContext): Promi
     remaining: usage.remaining,
     periodKey: usage.periodKey,
     resetAt: usage.resetAt,
-    upgradeUrl: upgradeUrlFor(env, plan === "team" ? "team" : "pro"),
+    upgradeUrl: upgradeUrlFor(env, plan === "business" ? "business" : plan === "free" ? "starter" : "growth"),
     features: def.features,
     label: def.label,
     priceUsd: def.monthlyPriceUsd,
-    canUpgrade: plan !== "team" && isAdmin(ctx),
+    canUpgrade: plan !== "business" && isAdmin(ctx),
+    currentPeriodEnd: row.current_period_end,
+    cancelAtPeriodEnd: Boolean(row.cancel_at_period_end),
   };
 }
+
+export async function getBillingPageData(env: BillingDbEnv, ctx: TenantContext) {
+  const row = await withTenantTx(env, ctx, (tx) => getBillingRow(tx, ctx.orgId));
+  const plan = effectivePlan(row);
+  const def = planDef(plan);
+  return {
+    plan,
+    label: def.label,
+    priceUsd: def.monthlyPriceUsd,
+    subscriptionStatus: row.subscription_status || "inactive",
+    currentPeriodStart: row.current_period_start,
+    currentPeriodEnd: row.current_period_end,
+    cancelAtPeriodEnd: Boolean(row.cancel_at_period_end),
+    monthlyCallLimit: row.monthly_call_limit,
+    hasStripeCustomer: Boolean(row.stripe_customer_id),
+    stripeConfigured: Boolean(env.STRIPE_SECRET_KEY),
+    plans: PLAN_ORDER.map((p) => ({
+      plan: p,
+      label: PLANS[p].label,
+      priceUsd: PLANS[p].monthlyPriceUsd,
+      monthlyCallLimit: PLANS[p].monthlyCallLimit,
+      features: PLANS[p].features,
+      checkoutAvailable: isPaidPlan(p) && Boolean(env.STRIPE_SECRET_KEY) && Boolean(priceIdForPlan(env, p)),
+    })),
+    canManage: isAdmin(ctx),
+    role: ctx.role,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Stripe API
+// ---------------------------------------------------------------------------
+
+export async function stripeApi(env: BillingDbEnv, path: string, method: string, body?: URLSearchParams): Promise<any> {
+  const key = env.STRIPE_SECRET_KEY;
+  if (!key) throw new Error("STRIPE_NOT_CONFIGURED");
+  const res = await fetch(`https://api.stripe.com/v1${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${key}`, ...(body ? { "content-type": "application/x-www-form-urlencoded" } : {}) },
+    body: body?.toString(),
+  });
+  const text = await res.text();
+  let json: any = null;
+  try { json = JSON.parse(text); } catch { /* not JSON */ }
+  if (!res.ok) {
+    const msg = json?.error?.message || `Stripe API error (${res.status})`;
+    throw new Error(msg);
+  }
+  return json;
+}
+
+export async function createUpgradeCheckoutSession(env: BillingDbEnv, ctx: TenantContext, plan: PaidPlanName): Promise<{ url: string; sessionId: string }> {
+  if (!isAdmin(ctx)) throw new Error("FORBIDDEN_UPGRADE");
+  if (!isPaidPlan(plan)) throw new Error("INVALID_PLAN");
+  const priceId = priceIdForPlan(env, plan);
+  if (!priceId) throw new Error("STRIPE_PRICE_NOT_CONFIGURED");
+  const base = baseUrl(env) || "http://localhost:8787";
+
+  const params = new URLSearchParams();
+  params.set("mode", "subscription");
+  params.set("success_url", `${base}/app/billing?checkout=success&session_id={CHECKOUT_SESSION_ID}`);
+  params.set("cancel_url", `${base}/app/billing?checkout=cancel`);
+  params.set("line_items[0][price]", priceId);
+  params.set("line_items[0][quantity]", "1");
+  params.set("client_reference_id", ctx.orgId);
+  params.set("metadata[orgId]", ctx.orgId);
+  params.set("metadata[plan]", plan);
+  params.set("metadata[createdByUserId]", ctx.userId);
+  params.set("subscription_data[metadata][orgId]", ctx.orgId);
+  params.set("subscription_data[metadata][plan]", plan);
+  // Reuse the org's Stripe customer when one exists, so the portal and webhooks
+  // always resolve to the same organization.
+  const row = await withTenantTx(env, ctx, (tx) => getBillingRow(tx, ctx.orgId));
+  if (row.stripe_customer_id) params.set("customer", row.stripe_customer_id);
+  params.set("allow_promotion_codes", "true");
+
+  const session = await stripeApi(env, "/checkout/sessions", "POST", params);
+  const sessionId = String(session.id || "");
+  const url = String(session.url || "");
+  if (!sessionId || !url) throw new Error("STRIPE_SESSION_INVALID");
+  await recordCheckoutSession(env, ctx, { sessionId, plan, stripeCustomerId: session.customer ?? null });
+  return { url, sessionId };
+}
+
+export async function createBillingPortalSession(env: BillingDbEnv, ctx: TenantContext): Promise<{ url: string }> {
+  if (!isAdmin(ctx)) throw new Error("FORBIDDEN_UPGRADE");
+  const row = await withTenantTx(env, ctx, (tx) => getBillingRow(tx, ctx.orgId));
+  if (!row.stripe_customer_id) throw new Error("NO_STRIPE_CUSTOMER");
+  const base = baseUrl(env) || "http://localhost:8787";
+  const params = new URLSearchParams();
+  params.set("customer", row.stripe_customer_id);
+  params.set("return_url", `${base}/app/billing`);
+  const session = await stripeApi(env, "/billing_portal/sessions", "POST", params);
+  const url = String(session.url || "");
+  if (!url) throw new Error("STRIPE_PORTAL_INVALID");
+  return { url };
+}
+
+// ---------------------------------------------------------------------------
+// Checkout session records
+// ---------------------------------------------------------------------------
 
 export async function recordCheckoutSession(env: BillingDbEnv, ctx: TenantContext, input: { sessionId: string; plan: PlanName; stripeCustomerId?: string | null }): Promise<void> {
   await withTenantTx(env, ctx, async (tx) => {
@@ -214,71 +378,91 @@ export async function recordCheckoutSession(env: BillingDbEnv, ctx: TenantContex
   });
 }
 
-export async function getCheckoutSessionById(env: BillingDbEnv, sessionId: string): Promise<{ session_id: string; org_id: string; plan: PlanName; status: string } | null> {
-  // Narrow lookup by session ID (no tenant context from webhook). Server-only.
+export type CheckoutSessionRecord = {
+  org_id: string; plan: string; status: string;
+  stripe_customer_id: string | null; stripe_subscription_id: string | null;
+};
+
+export async function getCheckoutSessionById(env: BillingDbEnv, sessionId: string): Promise<CheckoutSessionRecord | null> {
   const client = await getTenantClient(env, "shared");
-  const r = await client.query(`SELECT session_id, org_id, plan, status FROM billing_checkout_sessions WHERE session_id=$1 LIMIT 1`, [sessionId]);
-  return (r.rows[0] as any) ?? null;
+  const r = await client.query(`SELECT org_id, plan, status, stripe_customer_id, stripe_subscription_id FROM billing_checkout_lookup($1)`, [sessionId]);
+  return (r.rows[0] as unknown as CheckoutSessionRecord) ?? null;
 }
 
-export async function markStripeEventProcessed(env: BillingDbEnv, event: { id: string; type: string; orgId?: string | null; objectId?: string | null; created?: number | null; note?: string | null }): Promise<boolean> {
+export async function markCheckoutSessionStatus(env: BillingDbEnv, sessionId: string, status: string, stripeCustomerId?: string | null, stripeSubscriptionId?: string | null): Promise<void> {
+  const session = await getCheckoutSessionById(env, sessionId);
+  if (!session) return;
   const client = await getTenantClient(env, "shared");
-  const r = await client.query(
-    `INSERT INTO stripe_events (event_id, event_type, org_id, stripe_object_id, stripe_created, status, note)
-     VALUES ($1,$2,$3,$4,$5,'processed',$6)
-     ON CONFLICT (event_id) DO NOTHING
-     RETURNING event_id`,
-    [event.id, event.type, event.orgId ?? null, event.objectId ?? null, event.created ?? null, event.note ?? null],
-  );
-  return (r.rows.length ?? 0) > 0;
+  await forTenant(client, session.org_id, async (tx) => {
+    await tx.query(
+      `UPDATE billing_checkout_sessions SET status=$2, stripe_customer_id=COALESCE($3,stripe_customer_id), stripe_subscription_id=COALESCE($4,stripe_subscription_id), updated_at=now() WHERE session_id=$1`,
+      [sessionId, status, stripeCustomerId ?? null, stripeSubscriptionId ?? null],
+    );
+  });
 }
 
-export async function isStripeEventProcessed(env: BillingDbEnv, eventId: string): Promise<boolean> {
+// ---------------------------------------------------------------------------
+// Webhook event bookkeeping (verified webhook path only)
+// ---------------------------------------------------------------------------
+
+export async function claimStripeEvent(env: BillingDbEnv, event: {
+  id: string; type: string; orgId?: string | null; objectId?: string | null; created?: number | null;
+}): Promise<boolean> {
   const client = await getTenantClient(env, "shared");
-  const r = await client.query(`SELECT event_id FROM stripe_events WHERE event_id=$1 LIMIT 1`, [eventId]);
-  return (r.rows.length ?? 0) > 0;
+  const r = await client.query(`SELECT stripe_event_claim($1,$2,$3,$4,$5) AS claimed`, [
+    event.id, event.type, event.orgId ?? null, event.objectId ?? null, event.created ?? null,
+  ]);
+  return Boolean((r.rows[0] as any)?.claimed);
 }
 
-export async function getStripeEventCreated(env: BillingDbEnv, orgId: string): Promise<number | null> {
-  // get latest processed subscription-related event timestamp for org
+export async function markStripeEvent(env: BillingDbEnv, eventId: string, status: string, note?: string | null): Promise<void> {
   const client = await getTenantClient(env, "shared");
-  const r = await client.query(
-    `SELECT MAX(stripe_created) AS max_created FROM stripe_events WHERE org_id=$1 AND status='processed' AND event_type LIKE 'customer.subscription.%'`,
-    [orgId],
-  );
+  await client.query(`SELECT stripe_event_mark($1,$2,$3)`, [eventId, status, note ?? null]);
+}
+
+async function maxProcessedBillingEvent(env: BillingDbEnv, orgId: string, excludeEventId: string): Promise<number | null> {
+  const client = await getTenantClient(env, "shared");
+  const r = await client.query(`SELECT stripe_event_max_created($1,$2) AS max_created`, [orgId, excludeEventId]);
   const v = (r.rows[0] as any)?.max_created;
-  return typeof v === "number" ? v : (v ? Number(v) : null);
+  return v === null || v === undefined ? null : Number(v);
 }
+
+async function orgForCustomer(env: BillingDbEnv, customerId: string | null | undefined): Promise<string | null> {
+  if (!customerId) return null;
+  const client = await getTenantClient(env, "shared");
+  const r = await client.query(`SELECT billing_org_for_customer($1) AS org_id`, [String(customerId)]);
+  return ((r.rows[0] as any)?.org_id as string) ?? null;
+}
+
+async function orgForSubscription(env: BillingDbEnv, subscriptionId: string | null | undefined): Promise<string | null> {
+  if (!subscriptionId) return null;
+  const client = await getTenantClient(env, "shared");
+  const r = await client.query(`SELECT billing_org_for_subscription($1) AS org_id`, [String(subscriptionId)]);
+  return ((r.rows[0] as any)?.org_id as string) ?? null;
+}
+
+// ---------------------------------------------------------------------------
+// Applying subscription state inside the tenant's RLS context
+// ---------------------------------------------------------------------------
 
 export async function applySubscriptionState(env: BillingDbEnv, input: {
-  orgId: string; plan: PlanName; subscriptionStatus: string; stripeCustomerId?: string | null; stripeSubscriptionId?: string | null; stripePriceId?: string | null;
-  currentPeriodStart?: string | null; currentPeriodEnd?: string | null; cancelAtPeriodEnd?: boolean; eventId: string; eventType: string; eventCreated?: number | null;
-}): Promise<{ applied: boolean; reason?: string }> {
-  // Record event first (dedupe). If duplicate, no-op.
-  const first = await markStripeEventProcessed(env, { id: input.eventId, type: input.eventType, orgId: input.orgId, objectId: input.stripeSubscriptionId ?? input.stripeCustomerId ?? null, created: input.eventCreated ?? null });
-  if (!first) return { applied: false, reason: "duplicate_event" };
-
-  // Ignore out-of-order older billing-state events for same org (checkout + subscription).
-  if (input.eventCreated && (input.eventType.startsWith("customer.subscription.") || input.eventType === "checkout.session.completed")) {
-    const client = await getTenantClient(env, "shared");
-    const r = await client.query(
-      `SELECT MAX(stripe_created) AS max_created FROM stripe_events
-       WHERE org_id=$1 AND status='processed' AND event_id <> $2
-         AND (event_type LIKE 'customer.subscription.%' OR event_type = 'checkout.session.completed')`,
-      [input.orgId, input.eventId]
-    );
-    const maxCreated = (r.rows[0] as any)?.max_created;
-    const maxN = typeof maxCreated === "number" ? maxCreated : (maxCreated ? Number(maxCreated) : null);
-    if (maxN !== null && input.eventCreated < maxN) {
-      await client.query(`UPDATE stripe_events SET status='ignored_old', note='older_than_newer_billing_state' WHERE event_id=$1`, [input.eventId]);
-      return { applied: false, reason: "stale_event" };
-    }
-  }
-
+  orgId: string;
+  plan?: PlanName | null;
+  subscriptionStatus: string;
+  stripeCustomerId?: string | null;
+  stripeSubscriptionId?: string | null;
+  stripePriceId?: string | null;
+  currentPeriodStart?: string | null;
+  currentPeriodEnd?: string | null;
+  cancelAtPeriodEnd?: boolean;
+  eventId: string;
+  eventType: string;
+}): Promise<void> {
   const client = await getTenantClient(env, "shared");
   await forTenant(client, input.orgId, async (tx) => {
-    await ensureBillingRow(tx, input.orgId);
-    const limit = limitForPlan(input.plan);
+    const row = await ensureBillingRow(tx, input.orgId);
+    const plan = input.plan ?? planFromName(row.plan);
+    const limit = limitForPlan(plan);
     await tx.query(
       `UPDATE company_billing SET
          plan=$2, subscription_status=$3, stripe_customer_id=COALESCE($4, stripe_customer_id),
@@ -289,72 +473,26 @@ export async function applySubscriptionState(env: BillingDbEnv, input: {
          monthly_call_limit=$10,
          updated_at=now()
        WHERE org_id=$1`,
-      [input.orgId, input.plan, input.subscriptionStatus, input.stripeCustomerId ?? null, input.stripeSubscriptionId ?? null, input.stripePriceId ?? null, input.currentPeriodStart ?? null, input.currentPeriodEnd ?? null, input.cancelAtPeriodEnd ?? false, limit]
+      [
+        input.orgId, plan, input.subscriptionStatus, input.stripeCustomerId ?? null,
+        input.stripeSubscriptionId ?? null, input.stripePriceId ?? null,
+        input.currentPeriodStart ?? null, input.currentPeriodEnd ?? null,
+        input.cancelAtPeriodEnd ?? false, limit,
+      ],
     );
     await tx.query(
       `INSERT INTO billing_audit (org_id, actor_user_id, action, details) VALUES ($1,NULL,$2,$3::jsonb)`,
-      [input.orgId, "stripe_subscription_applied", JSON.stringify({ eventId: input.eventId, eventType: input.eventType, plan: input.plan, subscriptionStatus: input.subscriptionStatus })],
-    );
-  });
-  return { applied: true };
-}
-
-export async function markCheckoutSessionStatus(env: BillingDbEnv, sessionId: string, status: string, stripeCustomerId?: string | null, stripeSubscriptionId?: string | null): Promise<void> {
-  const session = await getCheckoutSessionById(env, sessionId);
-  if (!session) return;
-  const client = await getTenantClient(env, "shared");
-  await forTenant(client, session.org_id, async (tx) => {
-    await tx.query(
-      `UPDATE billing_checkout_sessions SET status=$2, stripe_customer_id=COALESCE($3,stripe_customer_id), stripe_subscription_id=COALESCE($4,stripe_subscription_id), updated_at=now() WHERE session_id=$1`,
-      [sessionId, status, stripeCustomerId ?? null, stripeSubscriptionId ?? null]
+      [input.orgId, "stripe_subscription_applied", JSON.stringify({
+        eventId: input.eventId, eventType: input.eventType, plan, subscriptionStatus: input.subscriptionStatus,
+      })],
     );
   });
 }
 
-export async function stripeApi(env: BillingDbEnv, path: string, method: string, body?: URLSearchParams): Promise<any> {
-  const key = env.STRIPE_SECRET_KEY;
-  if (!key) throw new Error("STRIPE_NOT_CONFIGURED");
-  const res = await fetch(`https://api.stripe.com/v1${path}`, {
-    method,
-    headers: { Authorization: `Bearer ${key}`, ...(body ? { "content-type": "application/x-www-form-urlencoded" } : {}) },
-    body: body?.toString(),
-  });
-  const text = await res.text();
-  let json: any = null; try { json = JSON.parse(text); } catch {}
-  if (!res.ok) {
-    const msg = json?.error?.message || `Stripe API error (${res.status})`;
-    throw new Error(msg);
-  }
-  return json;
-}
+// ---------------------------------------------------------------------------
+// Webhook signature verification
+// ---------------------------------------------------------------------------
 
-export async function createUpgradeCheckoutSession(env: BillingDbEnv, ctx: TenantContext, plan: "pro" | "team"): Promise<{ url: string; sessionId: string }> {
-  const priceId = plan === "pro" ? env.STRIPE_PRICE_PRO : env.STRIPE_PRICE_TEAM;
-  if (!priceId) throw new Error("STRIPE_PRICE_NOT_CONFIGURED");
-  if (!isAdmin(ctx)) throw new Error("FORBIDDEN_UPGRADE");
-  const base = baseUrl(env) || "http://localhost:8787";
-  const params = new URLSearchParams();
-  params.set("mode", "subscription");
-  params.set("success_url", `${base}/billing/success?session_id={CHECKOUT_SESSION_ID}`);
-  params.set("cancel_url", `${base}/billing/cancel`);
-  params.set("line_items[0][price]", priceId);
-  params.set("line_items[0][quantity]", "1");
-  params.set("client_reference_id", ctx.orgId);
-  params.set("metadata[orgId]", ctx.orgId);
-  params.set("metadata[plan]", plan);
-  params.set("metadata[createdByUserId]", ctx.userId);
-  params.set("subscription_data[metadata][orgId]", ctx.orgId);
-  params.set("subscription_data[metadata][plan]", plan);
-  // Also include org in payment_intent? not needed for subscription.
-  const session = await stripeApi(env, "/checkout/sessions", "POST", params);
-  const sessionId = String(session.id);
-  const url = String(session.url);
-  if (!sessionId || !url) throw new Error("STRIPE_SESSION_INVALID");
-  await recordCheckoutSession(env, ctx, { sessionId, plan, stripeCustomerId: session.customer ?? null });
-  return { url, sessionId };
-}
-
-// Stripe webhook signature verification (v1)
 function hex(bytes: ArrayBuffer | Uint8Array): string {
   const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   return [...arr].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -377,11 +515,72 @@ export async function verifyStripeSignature(payload: string, header: string | nu
   const match = v1Parts.some((v) => timingSafeEq(sig, v));
   return match ? { ok: true } : { ok: false, reason: "signature_mismatch" };
 }
+
 function timingSafeEq(a: string, b: string): boolean {
-  if (a.length !== b.length) return false; let o = 0; for (let i=0;i<a.length;i++) o |= a.charCodeAt(i)^b.charCodeAt(i); return o===0;
+  if (a.length !== b.length) return false;
+  let o = 0;
+  for (let i = 0; i < a.length; i++) o |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return o === 0;
 }
 
+// ---------------------------------------------------------------------------
+// Webhook handler
+// ---------------------------------------------------------------------------
+
 export type StripeWebhookOutcome = { ok: boolean; status: number; message: string; applied?: boolean; reason?: string };
+
+type SubscriptionLike = {
+  id?: string;
+  status?: string;
+  customer?: string | null;
+  cancel_at_period_end?: boolean;
+  current_period_start?: number;
+  current_period_end?: number;
+  items?: { data?: Array<{ price?: { id?: string }; current_period_start?: number; current_period_end?: number }> };
+};
+
+function periodIso(obj: SubscriptionLike): { start: string | null; end: string | null } {
+  const item = obj.items?.data?.[0];
+  const start = obj.current_period_start ?? item?.current_period_start;
+  const end = obj.current_period_end ?? item?.current_period_end;
+  return {
+    start: start ? new Date(Number(start) * 1000).toISOString() : null,
+    end: end ? new Date(Number(end) * 1000).toISOString() : null,
+  };
+}
+
+async function applyFromSubscription(
+  env: BillingDbEnv,
+  orgId: string,
+  sub: SubscriptionLike,
+  eventId: string,
+  eventType: string,
+): Promise<void> {
+  const priceId = sub.items?.data?.[0]?.price?.id ?? null;
+  const mapped = planForPriceId(env, priceId);
+  const period = periodIso(sub);
+  await applySubscriptionState(env, {
+    orgId,
+    plan: mapped, // null keeps the stored plan (unknown price is logged, never guessed)
+    subscriptionStatus: String(sub.status || "inactive"),
+    stripeCustomerId: sub.customer ?? null,
+    stripeSubscriptionId: sub.id ?? null,
+    stripePriceId: priceId,
+    currentPeriodStart: period.start,
+    currentPeriodEnd: period.end,
+    cancelAtPeriodEnd: Boolean(sub.cancel_at_period_end),
+    eventId,
+    eventType,
+  });
+}
+
+async function retrieveSubscription(env: BillingDbEnv, subscriptionId: string): Promise<SubscriptionLike | null> {
+  try {
+    return await stripeApi(env, `/subscriptions/${encodeURIComponent(subscriptionId)}`, "GET");
+  } catch {
+    return null;
+  }
+}
 
 export async function handleStripeWebhook(env: BillingDbEnv, request: Request): Promise<StripeWebhookOutcome> {
   const secret = env.STRIPE_WEBHOOK_SECRET;
@@ -398,72 +597,105 @@ export async function handleStripeWebhook(env: BillingDbEnv, request: Request): 
   const eventCreated = typeof event?.created === "number" ? event.created : null;
   if (!eventId || !eventType) return { ok: false, status: 400, message: "Invalid event" };
 
-  // Idempotency fast path
-  if (await isStripeEventProcessed(env, eventId)) {
+  const obj = event?.data?.object ?? {};
+  const isCheckout = eventType.startsWith("checkout.session.");
+  const isSubscriptionEvent = eventType.startsWith("customer.subscription.");
+  const isInvoice = eventType === "invoice.paid" || eventType === "invoice.payment_failed";
+
+  // Resolve the owning organization from server-stored mappings, never from
+  // metadata or client input.
+  let orgId: string | null = null;
+  let checkout: CheckoutSessionRecord | null = null;
+  if (isCheckout) {
+    checkout = await getCheckoutSessionById(env, String(obj.id || ""));
+    orgId = checkout?.org_id ?? null;
+  } else if (isSubscriptionEvent) {
+    orgId = (await orgForSubscription(env, obj.id)) ?? (await orgForCustomer(env, obj.customer));
+  } else if (isInvoice) {
+    const subId = obj.subscription ?? obj?.parent?.subscription_details?.subscription ?? null;
+    orgId = (await orgForSubscription(env, subId)) ?? (await orgForCustomer(env, obj.customer));
+  }
+
+  const objectId = String(obj.id || obj.subscription || "");
+  if (!(await claimStripeEvent(env, { id: eventId, type: eventType, orgId, objectId, created: eventCreated }))) {
     return { ok: true, status: 200, message: "Duplicate event ignored", applied: false, reason: "duplicate_event" };
   }
 
-  const obj = event?.data?.object ?? {};
-  // Determine session/subscription references.
-  if (eventType === "checkout.session.completed") {
-    const sessionId = String(obj.id || "");
-    const rec = await getCheckoutSessionById(env, sessionId);
-    if (!rec) {
-      await markStripeEventProcessed(env, { id: eventId, type: eventType, orgId: null, objectId: sessionId, created: eventCreated, note: "unknown_session" });
-      return { ok: true, status: 200, message: "Unknown checkout session ignored", applied: false, reason: "unknown_session" };
+  if (orgId && eventCreated && (isSubscriptionEvent || isCheckout)) {
+    const maxCreated = await maxProcessedBillingEvent(env, orgId, eventId);
+    if (maxCreated !== null && eventCreated < maxCreated) {
+      await markStripeEvent(env, eventId, "ignored_old", "older_than_newer_billing_state");
+      return { ok: true, status: 200, message: "Stale event ignored", applied: false, reason: "stale_event" };
     }
-    // Use stored session plan/org (never trust metadata over stored record).
-    const usePlan = rec.plan;
-    const subStatus = "active";
-    const result = await applySubscriptionState(env, {
-      orgId: rec.org_id, plan: usePlan, subscriptionStatus: subStatus,
-      stripeCustomerId: obj.customer ?? null, stripeSubscriptionId: obj.subscription ?? null, stripePriceId: null,
-      currentPeriodStart: null, currentPeriodEnd: null, cancelAtPeriodEnd: false,
-      eventId, eventType, eventCreated,
-    });
-    if (result.applied) {
-      await markCheckoutSessionStatus(env, sessionId, "completed", obj.customer ?? null, obj.subscription ?? null);
-    }
-    return { ok: true, status: 200, message: result.applied ? "Checkout processed" : "Checkout event ignored", applied: result.applied, reason: result.reason };
   }
 
-  if (eventType.startsWith("customer.subscription.")) {
-    const subscriptionId = String(obj.id || "");
-    const customerId = obj.customer ?? null;
-    // Find org by stored checkout session mapping (subscription id), not metadata.
-    const client = await getTenantClient(env, "shared");
-    let rec: any = null;
-    if (subscriptionId) {
-      const r = await client.query(`SELECT session_id, org_id, plan FROM billing_checkout_sessions WHERE stripe_subscription_id=$1 ORDER BY updated_at DESC LIMIT 1`, [subscriptionId]);
-      rec = r.rows[0] ?? null;
+  if (isCheckout) {
+    if (!checkout) return { ok: true, status: 200, message: "Unknown checkout session ignored", applied: false, reason: "unknown_session" };
+    if (eventType === "checkout.session.completed" || eventType === "checkout.session.async_payment_succeeded") {
+      const subId = typeof obj.subscription === "string" ? obj.subscription : null;
+      const customerId = typeof obj.customer === "string" ? obj.customer : null;
+      if (subId) {
+        const sub = await retrieveSubscription(env, subId);
+        if (sub) {
+          await applyFromSubscription(env, checkout.org_id, sub, eventId, eventType);
+        } else {
+          // Do not grant a plan without verified subscription state; subscription.* events will arrive.
+          await markStripeEvent(env, eventId, "processed_no_state", "subscription_fetch_failed");
+        }
+      }
+      await markCheckoutSessionStatus(env, String(obj.id || ""), "completed", customerId, subId);
+      return { ok: true, status: 200, message: "Checkout processed", applied: true };
     }
-    if (!rec && customerId) {
-      const r = await client.query(`SELECT session_id, org_id, plan FROM billing_checkout_sessions WHERE stripe_customer_id=$1 ORDER BY updated_at DESC LIMIT 1`, [customerId]);
-      rec = r.rows[0] ?? null;
+    if (eventType === "checkout.session.async_payment_failed" || eventType === "checkout.session.expired") {
+      await markCheckoutSessionStatus(env, String(obj.id || ""), eventType.endsWith("expired") ? "expired" : "payment_failed", obj.customer ?? null, obj.subscription ?? null);
+      await markStripeEvent(env, eventId, "processed", "checkout_not_completed");
+      return { ok: true, status: 200, message: "Checkout failure recorded", applied: false };
     }
-    if (!rec) {
-      await markStripeEventProcessed(env, { id: eventId, type: eventType, orgId: null, objectId: subscriptionId || String(customerId||""), created: eventCreated, note: "unknown_subscription" });
-      return { ok: true, status: 200, message: "Unknown subscription ignored", applied: false, reason: "unknown_subscription" };
-    }
-    const status = String(obj.status || "inactive");
-    const priceId = obj?.items?.data?.[0]?.price?.id ?? null;
-    // Resolve plan from price id if configured, else stored session plan.
-    let plan: PlanName = rec.plan;
-    if (priceId && env.STRIPE_PRICE_PRO && priceId === env.STRIPE_PRICE_PRO) plan = "pro";
-    if (priceId && env.STRIPE_PRICE_TEAM && priceId === env.STRIPE_PRICE_TEAM) plan = "team";
-    const periodStart = obj?.current_period_start ? new Date(Number(obj.current_period_start) * 1000).toISOString() : null;
-    const periodEnd = obj?.current_period_end ? new Date(Number(obj.current_period_end) * 1000).toISOString() : null;
-    const cancelAtPeriodEnd = Boolean(obj?.cancel_at_period_end);
-    const result = await applySubscriptionState(env, {
-      orgId: rec.org_id, plan, subscriptionStatus: status,
-      stripeCustomerId: customerId, stripeSubscriptionId: subscriptionId, stripePriceId: priceId,
-      currentPeriodStart: periodStart, currentPeriodEnd: periodEnd, cancelAtPeriodEnd,
-      eventId, eventType, eventCreated,
-    });
-    return { ok: true, status: 200, message: "Subscription processed", applied: result.applied, reason: result.reason };
+    return { ok: true, status: 200, message: "Checkout event ignored", applied: false };
   }
 
-  // Ignore other events but record dedupe.
-  await markStripeEventProcessed(env, { id: eventId, type: eventType, orgId: null, objectId: String(obj?.id || ""), created: eventCreated, note: "ignored_unhandled_type" });
+  if (isSubscriptionEvent) {
+    if (!orgId) return { ok: true, status: 200, message: "Unknown subscription ignored", applied: false, reason: "unknown_subscription" };
+    if (eventType === "customer.subscription.deleted") {
+      await applySubscriptionState(env, {
+        orgId,
+        plan: null,
+        subscriptionStatus: "canceled",
+        stripeCustomerId: obj.customer ?? null,
+        stripeSubscriptionId: obj.id ?? null,
+        stripePriceId: obj?.items?.data?.[0]?.price?.id ?? null,
+        cancelAtPeriodEnd: false,
+        eventId,
+        eventType,
+      });
+      return { ok: true, status: 200, message: "Subscription canceled", applied: true };
+    }
+    await applyFromSubscription(env, orgId, obj as SubscriptionLike, eventId, eventType);
+    return { ok: true, status: 200, message: "Subscription processed", applied: true };
+  }
+
+  if (isInvoice) {
+    if (!orgId) return { ok: true, status: 200, message: "Unknown invoice subscription ignored", applied: false, reason: "unknown_subscription" };
+    const subId = obj.subscription ?? obj?.parent?.subscription_details?.subscription ?? null;
+    if (eventType === "invoice.paid" && subId) {
+      const sub = await retrieveSubscription(env, String(subId));
+      if (sub) {
+        await applyFromSubscription(env, orgId, sub, eventId, eventType);
+        return { ok: true, status: 200, message: "Invoice paid processed", applied: true };
+      }
+    }
+    if (eventType === "invoice.payment_failed") {
+      const sub = subId ? await retrieveSubscription(env, String(subId)) : null;
+      if (sub) {
+        await applyFromSubscription(env, orgId, sub, eventId, eventType);
+      } else {
+        await applySubscriptionState(env, { orgId, plan: null, subscriptionStatus: "past_due", eventId, eventType });
+      }
+      return { ok: true, status: 200, message: "Payment failure recorded", applied: true };
+    }
+    return { ok: true, status: 200, message: "Invoice event processed without state change", applied: false };
+  }
+
+  await markStripeEvent(env, eventId, "ignored_unhandled_type");
   return { ok: true, status: 200, message: "Event ignored", applied: false, reason: "unhandled_type" };
 }

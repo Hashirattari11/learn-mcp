@@ -23,6 +23,7 @@ import {
 } from "./inventory-service";
 
 import { listCustomers, createCustomer, listSalesOrders, getSalesOrder, createSalesOrder, updateSalesOrderStatus } from "./sales-service";
+import { createBillingPortalSession, createUpgradeCheckoutSession, getBillingPageData, isPaidPlan, type BillingDbEnv, type PaidPlanName } from "./billing";
 
 type Auth = ReturnType<typeof createAuth>;
 
@@ -214,6 +215,39 @@ export async function handleAppApi(request: Request, authEnv: AuthEnv, auth: Aut
       if (tail.length === 2 && method === "GET") return json({ ok: true, data: await getSalesOrder(authEnv, tenant, requireUuid(tail[1], 'id')) });
       if (tail.length === 3 && tail[2] === "status" && method === "POST") return json({ ok: true, data: await updateSalesOrderStatus(authEnv, tenant, requireUuid(tail[1], 'id'), await readJson<any>(request)) });
     }
+    // BILLING (plan changes happen only through verified Stripe webhooks)
+    if (tail[0] === "billing") {
+      if (method === "GET" && tail.length === 1) {
+        return json({ ok: true, data: await getBillingPageData(authEnv as BillingDbEnv, tenant) });
+      }
+      if (method === "POST" && tail[1] === "checkout" && tail.length === 2) {
+        const body = await readJson<any>(request);
+        const plan = asString(body?.plan);
+        if (!plan || !isPaidPlan(plan)) return json({ ok: false, error: { code: "VALIDATION", message: "Choose a paid plan: starter, growth or business." } }, 400);
+        try {
+          const session = await createUpgradeCheckoutSession(authEnv as BillingDbEnv, tenant, plan as PaidPlanName);
+          return json({ ok: true, data: { url: session.url, sessionId: session.sessionId } });
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : "";
+          if (msg === "FORBIDDEN_UPGRADE") return json({ ok: false, error: { code: "FORBIDDEN", message: "Only a company owner or admin can change the plan." } }, 403);
+          if (msg === "STRIPE_NOT_CONFIGURED" || msg === "STRIPE_PRICE_NOT_CONFIGURED") return json({ ok: false, error: { code: "BILLING_NOT_CONFIGURED", message: "Billing is not configured on this deployment yet." } }, 503);
+          throw e;
+        }
+      }
+      if (method === "POST" && tail[1] === "portal" && tail.length === 2) {
+        try {
+          const session = await createBillingPortalSession(authEnv as BillingDbEnv, tenant);
+          return json({ ok: true, data: { url: session.url } });
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : "";
+          if (msg === "FORBIDDEN_UPGRADE") return json({ ok: false, error: { code: "FORBIDDEN", message: "Only a company owner or admin can manage billing." } }, 403);
+          if (msg === "NO_STRIPE_CUSTOMER") return json({ ok: false, error: { code: "NO_SUBSCRIPTION", message: "No Stripe customer exists yet. Complete a Checkout first." } }, 400);
+          if (msg === "STRIPE_NOT_CONFIGURED") return json({ ok: false, error: { code: "BILLING_NOT_CONFIGURED", message: "Billing is not configured on this deployment yet." } }, 503);
+          throw e;
+        }
+      }
+    }
+
     return json({ ok: false, error: { code: "NOT_FOUND", message: "API route not found." } }, 404);
   } catch (error) {
     return errRes(error);

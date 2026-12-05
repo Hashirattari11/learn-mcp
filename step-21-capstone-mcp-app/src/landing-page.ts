@@ -411,19 +411,21 @@ ${PREVIEW_CSS}
       <div class="l-wrap">
         <div class="section-head center">
           <div class="section-kicker">Pricing</div>
-          <h2 class="section-title" id="pricing-title">Simple pricing, shared clearly.</h2>
-          <p class="section-desc">Weâ€™re finalizing plan details for Stockroom Inventory. No checkout or payment is required right now.</p>
+          <h2 class="section-title" id="pricing-title">Simple monthly pricing.</h2>
+          <p class="section-desc">Every workspace starts on Free Beta. Paid plans add higher monthly MCP usage limits. Monthly subscriptions only, no annual billing.</p>
         </div>
         <div class="pricing-card">
-          <div class="pricing-badge">Pricing information coming soon</div>
-          <h3>Plans are being finalized</h3>
-          <p>Stockroom is in active development. Pricing, plan limits, and billing options will be published here when they are ready. In the meantime, you can sign in to access the current workspace experience.</p>
+          <div class="pricing-badge">Monthly subscriptions only</div>
+          <h3>Start free, upgrade when you grow</h3>
+          <p>Plans are managed from the Billing page inside your workspace. Card details are never entered in Stockroom.</p>
           <div class="pricing-points">
-            <div class="check-list"><li>${icon("check")}<span>No fake plans or checkout flow.</span></li></div>
-            <div class="check-list"><li>${icon("check")}<span>Transparent updates when pricing is available.</span></li></div>
+            <div class="check-list"><li>${icon("check")}<span><strong>Free Beta</strong> &mdash; $0/month</span></li></div>
+            <div class="check-list"><li>${icon("check")}<span><strong>Starter</strong> &mdash; $19/month</span></li></div>
+            <div class="check-list"><li>${icon("check")}<span><strong>Growth</strong> &mdash; $49/month</span></li></div>
+            <div class="check-list"><li>${icon("check")}<span><strong>Business</strong> &mdash; $99/month</span></li></div>
           </div>
           <div style="margin-top:22px;">
-            <a class="l-btn l-btn-primary" href="${esc(getStartedHref)}">Get started</a>
+            <a class="l-btn l-btn-primary" href="${esc(getStartedHref)}">Get started free</a>
           </div>
         </div>
       </div>

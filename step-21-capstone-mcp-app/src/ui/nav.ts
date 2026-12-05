@@ -51,6 +51,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Workspace",
     items: [
       { label: "Team", href: "/app/team", icon: "users", group: "Workspace", implemented: true, description: "Members and roles" },
+      { label: "Billing", href: "/app/billing", icon: "file-text", group: "Workspace", implemented: true, description: "Plan, subscription and invoices" },
       { label: "Settings", href: "/app/settings", icon: "settings", group: "Workspace", implemented: true, description: "Workspace settings" },
     ],
   },

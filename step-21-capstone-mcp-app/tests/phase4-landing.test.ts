@@ -14,7 +14,9 @@ describe("Phase 4 landing page", () => {
     expect(html).toContain("The essentials for inventory and purchasing.");
     expect(html).toContain("A simple workflow from stock to reorder.");
     expect(html).toContain("A workspace designed for clarity.");
-    expect(html).toContain("Pricing information coming soon");
+    expect(html).toContain("Start free, upgrade when you grow");
+    expect(html).toContain("Starter");
+    expect(html).toContain("$19/month");
     expect(html).toContain("Questions, answered plainly.");
     expect(html).toContain("Bring clarity to your inventory operations.");
   });
