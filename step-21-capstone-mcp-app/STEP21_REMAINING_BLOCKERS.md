@@ -4,7 +4,7 @@
 
 1. **Claude / ChatGPT host verification (HIGH).** Connecting the deployed MCP server in claude.ai / Claude Desktop and ChatGPT needs an interactive authenticated session and the host UI. `/mcp` is live and returns 401 unauthenticated, but a real host connection has not been executed. No `claude.png` / `chatgpt.png` can be captured honestly yet.
 2. **Stripe checkout/portal verification (HIGH).** No Stripe secret key or dashboard access is available here. Billing code, plans, webhook handling and tests are complete; live test-mode Checkout/Portal runs need the owner's test key and the webhook endpoint configured in the Stripe Dashboard.
-3. **Client validation (MEDIUM).** No real small-business client or classmate acting as one was available. `CLIENT.md` has the prepared discovery notes, proposal and acceptance tests marked PENDING; no feedback is invented.
+3. **Client validation - WAIVED BY OWNER (2026-12-06).** The owner decided client validation is not required for this submission. `CLIENT.md` keeps the prepared discovery notes, proposal and acceptance tests marked PENDING; no feedback is invented and none is claimed.
 4. **Demo video and project defence video (MEDIUM).** Not recordable in this environment; links are marked PENDING in `NOTES.md`.
 5. **Submission form / directory listing (LOW).** Owner action; not submitted.
 

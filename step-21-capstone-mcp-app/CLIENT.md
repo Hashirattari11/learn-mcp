@@ -1,9 +1,8 @@
 ﻿# CLIENT.md - Stockroom Inventory Handover
 
-> **Validation status:** no real small-business client or classmate acting as a client was available in this
-> environment. The discovery notes, proposal and acceptance tests below are prepared, but the client interview,
-> live demo feedback and client-run acceptance results are **PENDING**. Nothing here is presented as a completed
-> customer interview.
+> **Validation status:** the owner waived client validation on 2026-12-06, so no client interview or demo is
+> required for this submission. The discovery notes, proposal and acceptance tests below are prepared and remain
+> **PENDING**; nothing here is presented as a completed customer interview or feedback.
 
 ## Discovery notes (prepared, NOT CONDUCTED)
 

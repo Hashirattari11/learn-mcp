@@ -31,7 +31,7 @@
 | 18 | Claude integration (real) | 60 | 8 | NOT VERIFIED | `/mcp` live and auth-enforced; widgets/tests local | No authenticated Claude connection, no `claude.png` |
 | 19 | ChatGPT integration (real) | 60 | 5 | NOT VERIFIED | Same generic MCP endpoint | No ChatGPT connection or screenshot |
 | 20 | 25-prompt evaluation (host) | 40 | 30 | PARTIAL | 25/25 local intent eval; dataset updated to Step 21 | No host execution |
-| 21 | Client validation | 40 | 8 | BLOCKED | Discovery template, proposal, acceptance tests prepared | No client interview, demo feedback or client-run results |
+| 21 | Client validation | 40 | 8 | NOT APPLICABLE | Owner waived client validation on 2026-12-06; proposal + acceptance tests prepared in CLIENT.md | No client interview/demo (waived, not claimed) |
 | 22 | Media evidence (screenshots, demo, defence) | 20 | 0 | BLOCKED | - | Not recorded |
 | **Client-facing subtotal** | | **250** | **51** | | | |
 | **TOTAL** | | **1000** | **708** | | | |
