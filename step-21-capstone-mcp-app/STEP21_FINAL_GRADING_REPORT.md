@@ -4,7 +4,7 @@
 > The official README publishes no numerical marks distribution. Scores count only demonstrated
 > evidence; unverified requirements get zero or partial credit.
 
-## Estimated score: 705 / 1000
+## Estimated score: 708 / 1000
 
 | # | Requirement | Weight | Earned | Status | Evidence | Remaining gap |
 |---:|---|---:|---:|---|---|---|
@@ -15,26 +15,26 @@
 | 5 | MCP Apps screens + intent selection | 70 | 60 | PASS - LOCAL | 5 inventory widgets registered; 25/25 intent eval | Real widget rendering in Claude/ChatGPT not verified |
 | 6 | Security hardening | 80 | 65 | PARTIAL | Threat model, audience/scope checks, least privilege, sealed confirmations, injection handling, webhook verification | No host pen test; auth tables not RLS; one past local secret exposure |
 | 7 | Tests + observability | 60 | 52 | PASS - LOCAL | 91 passed / 1 skipped, 16 files, exit 0; structured logs/traces code | Known workerd close warning; no CI run in this environment |
-| 8 | Staging/production, CI/CD, rollback | 50 | 35 | PARTIAL | Staging live; production intentionally not deployed; CI file + rollback doc | CI not active from the step subfolder; no production deploy |
+| 8 | Staging/production, CI/CD, rollback | 50 | 37 | PARTIAL | Staging live; production intentionally not deployed; CI file + rollback doc + committed auth schema replayed on a fresh DB | CI not active from the step subfolder; no production deploy |
 | 9 | Monthly price + cost explanation | 20 | 20 | PASS - REAL | $19/$49/$99 + Free Beta; costs in NOTES/CLIENT | - |
-| **Core subtotal** | | **570** | **502** | | | |
+| **Core subtotal** | | **570** | **504** | | | |
 | 10 | Extra: Workers KV caching | 40 | 25 | PARTIAL | Company settings cache in KV; company tools now registered on MCP | Not exercised through a live MCP host |
 | 11 | Extra: Durable Objects | 40 | 25 | PARTIAL | Per-user draft/rate-limit DO tools registered (submit omitted) | Not exercised through a live MCP host |
 | 12 | Extra: Skills over MCP | 20 | 14 | PARTIAL | `weekly-reorder-review` + company playbook registered | Not exercised in a host |
 | 13 | Extra: Self-serve billing | 20 | 14 | PARTIAL | Billing page/API live; plan cards; webhook code tested | Stripe checkout/portal unverified (no key) |
 | **Extras subtotal** | | **120** | **78** | | | |
-| 14 | NOTES.md | 35 | 32 | PASS - LOCAL | Architecture, Mermaid, extras, evals, setup, demo, price | Videos pending |
+| 14 | NOTES.md + demo/defence notes | 35 | 33 | PASS - LOCAL | Architecture, Mermaid, extras, evals, setup, demo, price, defence notes | Videos pending |
 | 15 | CLIENT.md | 25 | 20 | PARTIAL | Proposal, scope, price, 5 acceptance tests | No real client, feedback PENDING |
 | 16 | SECURITY.md | 20 | 18 | PASS - LOCAL | Threat model + real evidence + role verification | No external pen test |
 | 17 | DISTRIBUTION / submission pack | 10 | 4 | PARTIAL | Deployment/distribution facts documented | Directory listing not selected/prepared |
-| **Documentation subtotal** | | **90** | **74** | | | |
+| **Documentation subtotal** | | **90** | **75** | | | |
 | 18 | Claude integration (real) | 60 | 8 | NOT VERIFIED | `/mcp` live and auth-enforced; widgets/tests local | No authenticated Claude connection, no `claude.png` |
 | 19 | ChatGPT integration (real) | 60 | 5 | NOT VERIFIED | Same generic MCP endpoint | No ChatGPT connection or screenshot |
 | 20 | 25-prompt evaluation (host) | 40 | 30 | PARTIAL | 25/25 local intent eval; dataset updated to Step 21 | No host execution |
 | 21 | Client validation | 40 | 8 | BLOCKED | Discovery template, proposal, acceptance tests prepared | No client interview, demo feedback or client-run results |
 | 22 | Media evidence (screenshots, demo, defence) | 20 | 0 | BLOCKED | - | Not recorded |
 | **Client-facing subtotal** | | **250** | **51** | | | |
-| **TOTAL** | | **1000** | **705** | | | |
+| **TOTAL** | | **1000** | **708** | | | |
 
 ## Was 970 achieved?
 
@@ -55,6 +55,8 @@ Even with every remaining item perfect, the external blockers cap the attainable
 - Added Step 21 CI workflow definition and a release/rollback checklist.
 - Updated NOTES, CLIENT, SECURITY, DISTRIBUTION, deployment report and blockers to the current deployed reality.
 - Removed stale D1 references/dead D1 migration helper.
+- Added `007_better_auth.sql` (auth schema for fresh databases), verified by replaying it on a fresh empty Neon database (15 tables created), plus `db/MIGRATIONS.md`.
+- Added `STEP21_DEMO_AND_DEFENCE.md` and updated the MCP tools page to list the actual registered tools.
 
 ## Remaining blockers
 
