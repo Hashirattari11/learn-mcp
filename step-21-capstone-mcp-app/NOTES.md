@@ -135,8 +135,9 @@ I would sell the **weekly reorder review** first: for a small distributor with 1
 
 ## Video links
 
-- Demo video: **PENDING** (not recorded).
-- Project defence video: **PENDING** (not recorded).
+- Demo video: **PENDING** (not recorded). Shot list and script: `STEP21_DEMO_AND_DEFENCE.md`.
+- Project defence video: **PENDING** (not recorded). Outline: `STEP21_DEMO_AND_DEFENCE.md`.
+- Intended local file names when recorded: `demo-stockroom-step21.mp4` and `defence-stockroom-step21.mp4` (uploaded unlisted; links go here, files are not committed).
 
 ## Commands
 
