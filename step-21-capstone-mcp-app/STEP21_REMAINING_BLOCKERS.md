@@ -10,7 +10,7 @@
 
 ## Owner actions
 
-6. **Rotate the Neon runtime password (MEDIUM).** A connection string appeared in local command output during an earlier session; rotate `stockroom_app_test` and update the `DEV_NEON_URL` secret.
+6. **Rotate the Neon runtime password (MEDIUM) - NOT DONE.** A connection string appeared in local command output during an earlier session. The owner must rotate `stockroom_app_test` and update `DEV_NEON_URL`; the 2026-12-06 audit task explicitly prohibited changing credentials.
 7. **Production deploy (LOW).** Not done by design; requires separate explicit approval. Staging is live.
 
 ## Known limitations (documented, not blockers)

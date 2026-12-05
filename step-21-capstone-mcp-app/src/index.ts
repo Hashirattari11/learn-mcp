@@ -258,6 +258,8 @@ export default {
       return htmlResponse(landingPageHtml());
     }
     if (path === "/sign-in") return await signInPage(request, auth);
+    // Sign-up lives on the sign-in page (Create account); keep the common URL working.
+    if (path === "/sign-up") return Response.redirect(new URL("/sign-in", request.url).toString(), 302);
     if (path === "/consent") return consentPage();
 
     const apiResponse = await handleAppApi(request, authEnv, auth);
