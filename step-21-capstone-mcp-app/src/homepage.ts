@@ -265,7 +265,7 @@ export function homepageHtml(endpoint: string = DEFAULT_MCP_ENDPOINT): string {
 
   <footer>
     <div class="wrap">
-      <div>Learn MCP Step 13 · Durable Jobs with Cloudflare Workflows · Stockroom sales and policy data on Neon with pgvector, RLS, D1-backed auth, KV settings cache, Workers AI embeddings, MCP Apps widgets, shared and per-company skills, per-user Durable Objects, and Cloudflare Workers deployment.</div>
+      <div>Learn MCP Step 13 · Durable Jobs with Cloudflare Workflows · Stockroom sales and policy data on Neon with pgvector, RLS, Postgres-backed auth, KV settings cache, Workers AI embeddings, MCP Apps widgets, shared and per-company skills, per-user Durable Objects, and Cloudflare Workers deployment.</div>
     </div>
   </footer>
 

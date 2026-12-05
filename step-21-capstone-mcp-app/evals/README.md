@@ -1,21 +1,27 @@
-# Step 18 Evals
+# Step 21 Evals
 
-This folder contains the Step 18 eval set: 30 realistic sales-manager/staff prompts with expected tool, arguments, and widget.
+25 realistic stockroom prompts (worker + manager) with the expected tool, widget and authorization level: `prompts.json`.
 
 ## Files
 
-- `prompts.json` — 30 eval prompts.
-- `run-evals.mjs` (in `../scripts/`) — automated Claude API eval runner via MCP connector.
-- `results-claude-api.md` — automated Claude API run results (NOT RUN in this environment; no API key/token).
-- `results-claude.md` — manual Claude/Claude Desktop pass (BLOCKED in this environment).
-- `results-chatgpt.md` — manual ChatGPT pass (BLOCKED in this environment).
+- `prompts.json` - the 25-prompt dataset.
+- `step21-local-results.md` - actual local intent-selection results (25/25 PASS via `tests/phase6-intent-eval.test.ts`).
+- `results-claude.md` - manual Claude / Claude Desktop pass. **BLOCKED** in this environment.
+- `results-chatgpt.md` - manual ChatGPT pass. **BLOCKED** in this environment.
+- `results-claude-api.md` - automated Claude API run. **NOT RUN** (no API key or MCP bearer token here).
 
-## Run automated evals
+## Run locally (no host needed)
+
+```bash
+npx vitest run tests/phase6-intent-eval.test.ts
+```
+
+## Run automated evals against a deployed server
 
 ```bash
 # in .dev.vars or env:
 # ANTHROPIC_API_KEY=...
-# MCP_SERVER_URL=https://<step-19-worker>.workers.dev/mcp
+# MCP_SERVER_URL=https://<step-21-worker>.workers.dev/mcp
 # MCP_SERVER_AUTH_TOKEN=<Bearer token for authenticated MCP access>
 npm run evals
 ```
@@ -24,4 +30,4 @@ The script writes `evals/results-claude-api.json` and `evals/results-claude-api.
 
 ## Manual eval pass
 
-Run each prompt in Claude/Claude Desktop and ChatGPT with the deployed MCP server connected. Record PASS/FAIL for expected tool and widget behavior in the per-client result files. Mark any client-extension limitation honestly.
+Connect the deployed MCP server in Claude/Claude Desktop and ChatGPT, then run each prompt and record PASS/FAIL for the expected tool and widget in the per-client result files. Mark any client limitation honestly; never mark a host run passed without executing it.

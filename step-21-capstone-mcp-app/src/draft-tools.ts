@@ -68,6 +68,7 @@ export function registerDraftTools(
   server: McpServer,
   ctx: TenantContext,
   env: DbEnv,
+  opts: { submit?: boolean } = {},
 ): void {
   const run = withTenant(env, ctx);
 
@@ -150,6 +151,10 @@ export function registerDraftTools(
       }
     },
   );
+
+  // The legacy submit creates a sales-era order table row; this product has no
+  // such table, so the capstone server registers the draft tools without it.
+  if (opts.submit === false) return;
 
   server.registerTool(
     "submit_draft",

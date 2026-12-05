@@ -1,56 +1,54 @@
-﻿# DISTRIBUTION.md — Stockroom Inventory (Step 21)
+﻿# DISTRIBUTION.md - Stockroom Inventory (Step 21)
 
 ## Status
-Documentation only. No deployment performed. No live credentials/URLs invented.
 
-## Cloudflare Worker deployment architecture
+Directory listing is **not selected** for this release: no submission has been made to Claude's or ChatGPT's directories. This document records the deployment/distribution facts and what a listing pack would need. No fake listing or credentials are included.
+
+## Deployment architecture
+
 - Single Worker entry: `src/index.ts`.
-- Routes/paths: `/` (landing), `/app/*` (protected app), `/api/auth/*` (Better Auth), `/api/app/*` (authenticated JSON API), `/mcp` (MCP server).
-- Static/widget assets are bundled/generated into worker deliverable (`src/widgets/generated.ts`).
+- Routes: `/` (landing), `/app/*` (protected workspace), `/api/auth/*` (Better Auth), `/api/app/*` (authenticated JSON API), `/api/stripe/webhook` (verified Stripe webhooks), `/mcp` (remote MCP server).
+- Widgets are bundled into `src/widgets/generated.ts` and served as `ui://` resources.
+- Staging: `learn-mcp-step-21-staging` at https://learn-mcp-step-21-staging.hashirattari73.workers.dev
+- Production: `learn-mcp-step-21`, not deployed (requires separate approval).
 
-## Hyperdrive / database requirements
-- Neon Postgres business DB (isolated Step 21 project/branch for test/staging/prod as appropriate).
-- Hyperdrive binding `HYPERDRIVE` for runtime pooling.
-- **Runtime DB role MUST be least-privilege with `rolsuper=false` and `rolbypassrls=false`.** Do not use `neondb_owner`/BYPASSRLS for app runtime.
-- Set `REQUIRE_SAFE_DB_ROLE=true` to enforce runtime role guard.
+## Database requirements
 
-## Environment / secret configuration (names only)
-Configure via Wrangler secrets/env (never commit values):
+- Neon Postgres, Step 21 project `stockroom-step21-test`.
+- Runtime role must be least-privilege: `rolsuper=false`, `rolbypassrls=false` (`stockroom_app_test`).
+- Do not use `neondb_owner`/BYPASSRLS for app runtime.
+- `REQUIRE_SAFE_DB_ROLE=true` enforces the runtime guard.
+- No D1 and no Hyperdrive in this deployment (free-tier limits; documented deviation).
+
+## Environment / secret names
+
+Configure with Wrangler secrets (never commit values):
+
 - `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `MCP_RESOURCE_URL`
-- DB/Hyperdrive binding (`HYPERDRIVE`) and local `DEV_NEON_URL` for dev fallback
+- `DEV_NEON_URL` (runtime Neon connection)
 - `REQUIRE_SAFE_DB_ROLE`
-- Any existing binding-required vars per `wrangler.jsonc`/code (D1/KV/AI/queues/workflows/DO)
+- Stripe (when enabled): `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_STARTER`, `STRIPE_PRICE_GROWTH`, `STRIPE_PRICE_BUSINESS`
+- Bindings from `wrangler.jsonc`: KV, queue, workflow, Durable Objects, AI
 
 ## Migration procedure
-1. Select isolated target DB/branch (never production for destructive tests).
-2. Apply in order: `001_base.sql`, `002_inventory_3nf.sql`, `003_seed_two_companies.sql` (seed only for dev/test).
+
+1. Select the isolated target DB/branch (never production for destructive tests).
+2. Apply in order: `001_base.sql`, `002_inventory_3nf.sql`, `003_seed_two_companies.sql` (seed only for dev/test), `004_sales_orders.sql`, `005_billing.sql`, `006_sales_order_payments.sql`.
 3. Verify RLS enabled/forced and role privileges.
 4. Record migration evidence.
 
-## Staging/production prerequisites
-- Provision isolated Step 21 D1/KV/Hyperdrive/Worker/queues/workflows/DO bindings (replace placeholders).
-- Configure secrets and correct base URLs.
-- Confirm NO-BYPASSRLS runtime role.
-- Run smoke tests: auth, /app pages, API, /mcp, widget rendering, tenant isolation.
+## Staging / production prerequisites
 
-## CI/CD expectations
-- CI should run: widget build, typecheck, tests, and deploy dry-run.
-- Staging deploy only from authorized environment with approved secrets/bindings.
-- Production deploy requires verified staging smoke + rollback plan. (Not executed.)
+- Step 21-isolated Worker, KV, queue, workflow and DO bindings.
+- Secrets configured and correct base URLs.
+- Confirmed NO-BYPASSRLS runtime role.
+- Smoke tests: auth, `/app` pages, API, `/mcp`, widgets, tenant isolation.
 
-## Rollback procedure
-- Keep previous Worker version available for rollback.
-- Roll back Worker deployment first; do not destructive-roll back DB.
-- For DB issues, use forward-only migrations/fixes.
-- Re-run smoke tests after rollback.
+## CI/CD
 
-## MCP client connection instructions (implementation-supported)
-- MCP endpoint path: `/mcp` on deployed Worker URL (when deployed).
-- Auth uses existing Better Auth/OAuth MCP flow; unauthenticated requests should receive auth challenge.
-- Real Claude/ChatGPT host connection: **NOT VERIFIED** in this workspace.
+See `.github/workflows/ci.yml` (test + dry-run, manual staging deploy) and `STEP21_RELEASE_AND_ROLLBACK.md`.
+Production deploy is a separate owner-approved step.
 
-## Implemented / locally verified / live verified
-- **Implemented:** Worker routes, MCP tools/widgets, auth/tenant domain logic, migrations.
-- **Locally verified:** typecheck/tests/widget build/wrangler dry-run pass.
-- **Real DB verified (isolated):** migrations/RLS/tenant isolation on `stockroom-step21-test` (NO-BYPASSRLS role).
-- **Live verified:** none (no Step 21 deploy/browser/MCP-host runtime evidence).
+## Directory listing pack (if selected later)
+
+Needed: product name/description, logo, screenshots, MCP server URL, auth/consent pages, privacy/terms pages, support contact, category, pricing summary. Not prepared or submitted.

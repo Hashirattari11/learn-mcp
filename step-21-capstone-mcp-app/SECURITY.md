@@ -1,126 +1,100 @@
-﻿# SECURITY.md — Stockroom Inventory (Step 21)
+﻿# SECURITY.md - Stockroom Inventory (Step 21)
 
-Date: 2026-12-04
-Status: Phase 7 local hardening pass. **Not production-ready without real DB/MCP host/deploy verification.**
+Date: 2026-12-06
+Status: **staging-deployed and tenant-isolation tested**; Claude/ChatGPT host behavior and Stripe flows remain unverified.
 
-## 1) System architecture and trust boundaries
+## 1. Architecture and trust boundaries
 
-- **Client/UI:** Public landing page + authenticated app pages (`/app/*`) and MCP widgets rendered by hosts. Browser code never connects to Neon and never receives DB credentials.
-- **Worker/API boundary:** Cloudflare Worker (`src/index.ts`) serves public pages, Better Auth routes (`/api/auth/*`), authenticated app pages (`/app/*`), authenticated app JSON API (`/api/app/*`), and authenticated MCP endpoint (`/mcp`).
-- **Auth boundary:** Better Auth owns session/OAuth. Server resolves session via `auth.api.getSession(...)` for web/app API and `requireMcpAuth` + verified user for MCP.
-- **Tenant boundary:** Server resolves tenant/org membership from D1 (`resolveTenant`) using the authenticated user ID only. Org/user IDs from client input are not trusted.
-- **Data boundary:** Inventory domain services (`src/inventory-service.ts`) run tenant-scoped DB operations via `forTenant()` / `getTenantClient()`; RLS policies are defined in SQL migrations. MCP tools and web API both call domain services.
-- **Untrusted data:** Product names, supplier names/notes, PO notes, search terms, tool outputs, and any business-record text are untrusted data. Tool outputs are wrapped as untrusted-data blocks for model safety.
+- **Client/UI:** public landing page, authenticated app pages (`/app/*`) and MCP Apps widgets rendered inside the host. Browser code never connects to Neon and never receives DB credentials.
+- **Worker/API boundary:** Cloudflare Worker (`src/index.ts`) serves public pages, Better Auth routes (`/api/auth/*`), app JSON API (`/api/app/*`), app pages and the authenticated MCP endpoint (`/mcp`).
+- **Auth boundary:** Better Auth owns sessions and OAuth. Web requests use `auth.api.getSession()`. MCP requests use `requireMcpAuth` with audience and scope checks.
+- **Tenant boundary:** the organization is resolved server-side from the authenticated user's membership (`src/tenant.ts`). No tool or route accepts an org/user ID as authorization input.
+- **Data boundary:** domain services run tenant-scoped SQL through `getTenantClient()` + `forTenant()`; Postgres RLS policies are the final enforcement.
+- **Untrusted data:** product/supplier/PO notes, search terms and tool output are untrusted data, wrapped for the model.
 
-## 2) Authentication flow
+## 2. Authentication
 
-- Browser sign-in: existing Better Auth email/social flow (`/sign-in`, `/api/auth/*`).
-- App pages: unauthenticated users redirected to `/sign-in?next=...`.
-- App API: unauthenticated requests return 401 JSON.
-- MCP: Bearer/OAuth auth required by Better Auth MCP; missing token returns 401 challenge.
-- Sign-out: existing Better Auth sign-out endpoint used by UI.
+- Email/password sign-up and sign-in via Better Auth (live on staging).
+- Session cookie for the app; Bearer/OAuth for MCP.
+- App pages redirect unauthenticated users to `/sign-in?next=...`; app API returns 401 JSON.
+- Sign-out through Better Auth; UI clears to `/sign-in`.
+- On first sign-up, Better Auth's organization hook creates the user's organization and an admin membership. Live-verified on staging (user + organization + member rows in Neon).
+- The earlier "No authorized workspace" bug was a Postgres alias case bug in `resolveTenant` (`orgId` vs `orgid`); fixed and live-verified (dashboard 200, no access-denied page).
 
-## 3) Organization/tenant resolution
+## 3. Roles and permissions
 
-- `resolveTenant(db, userId)` reads membership from D1 `member` table for the authenticated user.
-- No org switch tool. No org/user ID accepted as authorization input.
-- App API and app pages return 403/no-access state when user has no active membership.
+- Roles come from Better Auth organization membership (`member.role`), re-read on every request.
+- `requireStaff` (member/staff/manager/admin) gates tenant reads and stock movements.
+- `requireManager` (manager/owner/admin) gates product/supplier/purchase-order mutations and plan changes.
+- Removal/demotion takes effect on the next call because membership is re-read, not cached in the token.
 
-## 4) Roles and permissions
+## 4. Database access model
 
-- Staff/member: read inventory; record stock movements (service-enforced).
-- Manager/owner/admin: product/supplier/PO mutations (service-enforced by `requireManager()`).
-- Destructive/cancel behavior: PO cancel requires server-verified confirmation token (`update_purchase_order`).
+- Neon Postgres `stockroom-step21-test`, branch `br-withered-dawn-bcdplxu9` (PG17).
+- Runtime role: `stockroom_app_test` - live catalog check: `rolsuper=false`, `rolbypassrls=false`.
+- `neondb_owner` has `rolbypassrls=true` and is used only for migrations/DDL, never at runtime.
+- Tenant context: `SELECT set_config('app.tenant_id', $1, true)` inside a real transaction on one connection (Neon serverless Pool), so it cannot leak across requests.
+- `REQUIRE_SAFE_DB_ROLE=true` in staging makes the app refuse a superuser/BYPASSRLS runtime role.
+- RLS enabled **and forced** on all tenant tables: products, suppliers, stock, movements, purchase orders/items, customers, sales orders/items, company settings, company billing, checkout sessions, payment sessions, Stripe events, billing audit (verified in `pg_class`).
+- Better Auth tables (`user`, `session`, `account`, `organization`, `member`, ...) are managed by Better Auth and are not RLS-protected; access to them is gated by Better Auth session/OAuth verification and server-side membership checks.
 
-## 5) Database access model
+## 5. MCP and widget security
 
-- Neon/Postgres for business data. D1 for auth/membership.
-- Tenant context set transaction-locally with `set_config('app.tenant_id', $1, true)` in `forTenant()`.
-- Migrations define RLS enabled+forced and tenant policies on tenant-owned inventory tables.
-- Schema includes tenant ownership columns, FKs/uniques, and constraints for quantities/statuses.
+- MCP endpoint requires a valid Bearer token with the configured resource audience and `mcp:read` scope; unauthenticated POST returns 401 (live-verified).
+- Tool input is validated with Zod schemas; tenant context comes from the verified token, not tool arguments.
+- Widget-backed tools are read-only; mutations are separate tools with role checks.
+- Tool output with business text is wrapped as untrusted data.
+- Tool annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) are set per tool.
 
-## 6) MCP server and widget communication
+## 6. Destructive actions
 
-- Single MCP server (`createServer`) registers widget resources and inventory tools.
-- Widget-backed tools: `show_products`, `show_stock_levels`, `show_reorder_form`, `show_purchase_order`, `inventory_dashboard`.
-- Widgets call server tools through MCP Apps host bridge; no direct DB access.
-- Read-only intents remain read-only; mutating actions require explicit user action and server-side checks.
+- Purchase-order cancellation requires a sealed `requestState` token bound to org, user, tool, action, arguments and expiry (HMAC).
+- Bulk import and plan changes follow the same input-required pattern.
+- Widget UI uses confirm dialogs before status changes.
 
-## 7) Destructive operations and confirmations
+## 7. Payments and billing security
 
-- Purchase order cancellation requires explicit confirmation and server-sealed/verified requestState token bound to org/user/tool/action/args/expiry.
-- Widget UI requires confirm dialog before status changes.
+- Price, plan and amount are chosen server-side from Worker secrets/DB; client-submitted prices are never trusted.
+- Stripe webhook signatures are verified (HMAC-SHA256, timestamp tolerance) before any state change; unsigned bodies are rejected (live-tested with a temporary secret, removed afterwards).
+- Webhook events are deduplicated in `stripe_events`; older out-of-order events are ignored.
+- The organization for a webhook is resolved from stored Stripe IDs via narrow `SECURITY DEFINER` functions, never from event metadata.
+- A checkout success redirect never grants a plan: the effective plan requires an active/trialing subscription mirrored from verified webhooks.
+- Sales-order payments are marked paid only when the verified session's amount and currency match the DB record.
+- Stripe secret keys are Worker secrets only; none are in source or frontend.
 
-## 8) Secrets and environment configuration
+## 8. Secrets
 
-- Secrets via Wrangler secrets / env bindings (not committed). `.dev.vars.example` contains placeholders only.
-- No secrets logged intentionally; error responses are sanitized.
-- `redactSecrets()` exists for log redaction; operational logging remains minimal.
+- Worker secrets (staging): `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `MCP_RESOURCE_URL`, `REQUIRE_SAFE_DB_ROLE`, `DEV_NEON_URL`.
+- `.dev.vars` is gitignored; `.dev.vars.example` has placeholders only.
+- No secret is printed in this document or committed.
+- A Neon connection string was exposed in local command output during an earlier session; the runtime password should be rotated by the owner before final handover.
 
-## 9) Threat model
+## 9. Threat model
 
-| Threat | Impact | Existing mitigation | Verification | Status | Remaining risk |
+| Threat | Impact | Mitigation | Verification | Status | Residual risk |
 |---|---|---|---|---|---|
-| Cross-tenant data access | Data leak/modification | Tenant resolved server-side; `forTenant` sets transaction-local tenant; RLS policies in migrations; no client org ID trusted | Code inspection + mocked domain tests + API guard tests | VERIFIED WITH MOCKS / NOT VERIFIED (real RLS execution) | Real Postgres RLS/role bypass not proven |
-| Unauthorized mutations | Unauthorized data changes | `requireStaff`/`requireManager` in services; API auth/membership checks | Code inspection + mocked tests (staff create product rejected) | VERIFIED WITH MOCKS | More role-matrix tests needed on real DB |
-| Session misuse / unauth access | Protected data exposure | Better Auth session checks; app redirect/401; MCP auth required | Tests for API 401/403, app redirect | VERIFIED LOCALLY | Browser E2E not run |
-| Client-supplied org ID tampering | Tenant bypass | No org/user ID accepted by API/tool schemas; tenant from session | Code inspection | VERIFIED LOCALLY | None identified in reviewed paths |
-| SQL injection | DB compromise/data leak | Parameterized queries; zod validation; no raw SQL from user | Code inspection | VERIFIED LOCALLY | Real DB pen-test not run |
-| Prompt injection via business data | Unsafe actions/data exfil | Untrusted-data wrapping; deterministic intent selector rejects malicious/unsupported/ambiguous; no auto-mutation from selection | Unit tests (25 eval prompts incl. malicious) | VERIFIED LOCALLY | Real MCP host prompt-injection tests not run |
-| Forged/replayed confirmation tokens | Unauthorized destructive action | HMAC-sealed token bound to org/user/tool/action/args/expiry; verified server-side | Existing Phase 2 token tests; code inspection | VERIFIED WITH MOCKS | No real host replay test |
-| Purchase-order manipulation | Financial/inventory integrity issues | Server-side status transition validation; manager role; totals computed server-side; confirmation for cancel | Mocked service tests | VERIFIED WITH MOCKS | Concurrency/real DB not tested |
-| Invalid stock movements | Negative/incorrect stock | Zod validation; movement delta logic; insufficient-stock refusal; transaction-scoped service op | Mocked service tests | VERIFIED WITH MOCKS | Real DB transaction/constraint tests not run |
-| Sensitive info leakage | Credential/internal detail exposure | safeToolError/safe JSON errors; no stack traces returned; secrets not intentionally logged | Code inspection + tests for safe errors | VERIFIED LOCALLY | Full log review in deployed runtime not done |
+| Cross-tenant read | Data leak | Tenant from session, RLS forced, NO-BYPASSRLS role | Live staging: org B GET org A product -> 404; list empty; real DB role check | **PASS - REAL** | MCP-host path not tested |
+| Cross-tenant write/delete | Data loss | Same + service checks | Live staging: PATCH/DELETE -> 404; cross-tenant sales item -> 404 | **PASS - REAL** | - |
+| Client-supplied org/user ID | Tenant bypass | No org/user ID in tool/API schemas | Code audit + tests | **PASS - REAL** | - |
+| Unauthenticated access | Exposure | Session checks, 401/302 | Live: dashboard 302, API 401, MCP 401 | **PASS - REAL** | - |
+| Role escalation (staff -> manager action) | Unauthorized change | `requireManager` from membership re-read | Unit/integration tests | **PASS - LOCAL** | No live staff account test |
+| SQL injection | DB compromise | Parameterized queries, Zod | Code audit + tests | **PASS - LOCAL** | No external pen test |
+| Prompt injection via supplier/PO notes | Unsafe action | Untrusted data wrapping, selector rejects, no auto-mutation | 25-prompt local eval (2 malicious cases) | **PASS - LOCAL** | Real host not tested |
+| Forged/replayed confirmation token | Unauthorized destructive action | HMAC sealed, bound to org/user/tool/args/expiry | Tests | **PASS - LOCAL** | Host replay not tested |
+| Webhook forgery | Billing fraud | Signature verification, dedupe, server-side mapping | Live: unsigned 400; signed processed; duplicate ignored | **PASS - REAL** | Real Stripe events not tested |
+| Amount tampering in payments | Underpayment | Amount from DB; webhook amount/currency match | Tests | **PASS - LOCAL** | Stripe not configured |
+| Checkout redirect grants plan | Free paid access | Effective plan requires active subscription from webhook | Code + tests + live no-grant check | **PASS - REAL** | - |
+| Secret leakage | Account compromise | Secrets in Wrangler only, redaction, no logs | Code audit | **PASS - LOCAL** | One earlier local exposure; rotate |
+| Auth DB exposure | Account takeover | Better Auth-managed tables, session verification, least privilege business role | Code audit | **PARTIAL** | Auth tables not RLS |
 
-## 10) Residual risks / blockers
+## 10. Residual risks / blockers
 
-- Real PostgreSQL/Neon RLS execution NOT VERIFIED.
-- Real MCP host behavior (Claude/ChatGPT) NOT VERIFIED.
-- No browser E2E verification.
-- No deployed runtime verification.
-- No paid infra created; no remote mutation/deploy performed.
-- API rate limiting/abuse protections are limited.
+- Claude/ChatGPT host integration (OAuth connection, tool calls, widgets) not verified in this environment.
+- Stripe checkout/portal not verified against the Stripe API (no key).
+- No external penetration test; no browser E2E suite.
+- Auth tables are not RLS-protected (Better Auth requirement).
+- Neon runtime password rotation recommended after the earlier local exposure.
 
-## Production readiness verdict
+## Verdict
 
-**NOT PRODUCTION READY.** Local hardening and mocked/local checks pass, but real DB RLS execution, real MCP host verification, and deployed runtime verification are still required.
-
-## Phase 8 verification note (2026-12-04)
-
-- Read-only infrastructure discovery completed. No Step 21 Cloudflare Worker/D1/KV/Hyperdrive/queues/workflow resources were provisioned; wrangler config still contains placeholders.
-- Real Postgres/Neon RLS runtime verification **NOT VERIFIED/BLOCKED** (no isolated local Postgres/docker/psql and no Step 21 test DB binding/credentials).
-- Real auth runtime/browser E2E/real MCP host/staging runtime **NOT VERIFIED/BLOCKED**.
-- Local/mocked security regressions re-run: build/typecheck/tests/deploy dry-run passed (see Phase 8 report). No new security fixes were made in Phase 8.
-
-## Phase 9A verification note (2026-12-04)
-
-- Infra recheck: no Docker/psql/local Postgres, no TEST_DATABASE_URL/DATABASE_URL, no Step 21 Cloudflare Worker/D1/KV/Hyperdrive/queues/workflow. No isolated Neon test DB available.
-- Real PostgreSQL RLS/tenant-isolation/transaction-rollback/concurrency/role verification: **BLOCKED / NOT VERIFIED** (no real DB).
-- Added gated harness 	ests/integration/real-db.integration.mjs (manual; refuses prod-looking URL; temp schema; skips when env missing). Not executed against real DB.
-- No DB/runtime/security code changes required by this pass; no new vulnerabilities fixed.
-
-## Phase 9A resumption note (2026-12-04)
-
-- Neon MCP access verified (read-only). No isolated Step 21 test project/branch found; unrelated existing Neon projects were not used/modified.
-- No TEST_DATABASE_URL configured; no real DB connected. Real PostgreSQL RLS/role/transaction/concurrency verification remains BLOCKED.
-- No secrets exposed; no resources created/deleted/reset.
-
-## Phase 9A real Neon verification note (2026-12-04)
-
-- Real Neon Postgres (isolated test project, PG17) used. Migrations 001-003 applied.
-- RLS enabled+forced and tenant policies verified on all tenant tables.
-- **CRITICAL FINDING:** 
-eondb_owner has olbypassrls=true; under this role RLS was bypassed. A least-privilege role (olbypassrls=false) enforced isolation correctly.
-- Action required: app runtime/Hyperdrive DB connection must use a NO-BYPASSRLS least-privilege role; never use owner/superuser/BYPASSRLS role for tenant-scoped app queries.
-- Verified (real Neon, NO-BYPASSRLS role): org_acme/org_north isolation, missing-context denial, cross-tenant update/delete no-op, cross-tenant FK blocked, rollback no partial write, CHECK constraints (zero qty/invalid status/negative stock), generated line totals.
-- Not verified: true parallel concurrency races, deployed runtime role wiring, staging/browser/MCP host.
-
-## Phase 9B note (2026-12-04)
-- Added runtime guard: REQUIRE_SAFE_DB_ROLE=true rejects DB roles with rolsuper/rolbypassrls (code). Live Hyperdrive role wiring still unverified.
-- Fixed stock movement race: row lock + atomic insufficient-stock check + atomic update in transaction.
-- True parallel concurrency still NOT VERIFIED.
-
-## Final verification note (2026-12-04)
-- Independent checks: real Neon PG17.12 isolated project confirmed RLS enabled/forced and tenant isolation under NO-BYPASSRLS role; neondb_owner remains BYPASSRLS=true (runtime risk if used).
-- Local security/tests/build/typecheck/dry-run passed; no live runtime/browser/MCP host pen-test performed.
-- No secrets exposed. No fixes applied during final verification.
+**Staging-verified for authentication and tenant isolation, with real RLS and a NO-BYPASSRLS runtime role.** Not yet verified for MCP host behavior or Stripe checkout. Not production-deployed.

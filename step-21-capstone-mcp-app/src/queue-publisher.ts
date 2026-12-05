@@ -11,7 +11,7 @@ async function withTenant<T>(env: DbEnv, ctx: TenantContext, fn: (tx: Queryable)
   return forTenant(client, ctx.orgId, fn);
 }
 
-// Persist an event record in D1 (for list_recent_events fallback and audit)
+// Persist an event record in Postgres (for list_recent_events fallback and audit)
 async function persistEventRecord(env: DbEnv, ctx: TenantContext, event: EventRecord): Promise<void> {
   await withTenant(env, ctx, async (tx) => {
     await tx.query(
@@ -49,7 +49,7 @@ export async function publishEvent(env: TaskEnv, ctx: TenantContext, event: Even
   // server pushes via webhook.
 }
 
-// Subscription management via D1 (fallback; real subscriptions in UserState DO)
+// Subscription management in Postgres (fallback; live subscriptions in UserState DO)
 export async function subscribeEvent(env: DbEnv, ctx: TenantContext, eventType: string): Promise<void> {
   await withTenant(env, ctx, async (tx) => {
     await tx.query(

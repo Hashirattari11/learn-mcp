@@ -1,30 +1,56 @@
-﻿# STEP21 Staging Deployment Report
+﻿# Step 21 - Staging Deployment Report (2026-12-06)
 
-Date: 2026-12-04
-Status: **BLOCKED (not deployed)**
+## Deployment
 
-## Authorized Phase 10 actions taken
-- Inspected CF account resources (D1/KV/Hyperdrive) and Neon `stockroom-step21-test`.
-- Created isolated Step 21 KV namespace: `stockroom-step21-staging-kv` (id `de01eff19dd147e088360de78a483df3`).
-- Updated `wrangler.jsonc` staging KV binding id and corrected staging queue names to `step21-staging-order-events`.
+| Item | Value |
+|---|---|
+| Worker | `learn-mcp-step-21-staging` |
+| URL | https://learn-mcp-step-21-staging.hashirattari73.workers.dev |
+| MCP endpoint | https://learn-mcp-step-21-staging.hashirattari73.workers.dev/mcp |
+| Account | `hashirattari73` (owner's Cloudflare account) |
+| Environment | `staging` only; production not deployed (requires owner approval) |
+| Latest Version ID | `dac716bb-3b4b-4403-9a55-58fdf0c04c61` |
+| HTTPS | Yes (workers.dev certificate) |
 
-## Blocker
-- **D1 creation failed:** Cloudflare account reached maximum D1 databases on free tier (error returned by `wrangler d1 create stockroom-step21-staging-db`). No D1 was created/deleted. This blocks Better Auth (D1-backed) staging deploy.
-- Hyperdrive not created; runtime secrets not configured; worker not deployed.
+## Bindings
 
-## Not performed
-- No Worker deploy.
-- No Hyperdrive creation.
-- No secrets configured.
-- No smoke tests.
+- KV: `stockroom-step21-staging-kv` (`de01eff19dd147e088360de78a483df3`)
+- Queue: `step21-staging-order-events` (producer + consumer)
+- Workflow: `stockroom-step21-inventory-report-staging`
+- Durable Objects: `USER_STATE`, `COMPANY_USAGE`
+- AI: Workers AI binding
+- No D1 and no Hyperdrive (documented deviation; auth and business data both use Neon, connection via the `DEV_NEON_URL` secret)
 
-## Staging URL
-None.
+## Secrets (names only)
 
-## Required next steps (authorized by owner request, but blocked by CF limit)
-1. Free a D1 slot or obtain account-limit increase (no paid upgrade authorized by me).
-2. Create isolated `stockroom-step21-staging-db` (D1).
-3. Create Hyperdrive `stockroom-step21-staging-hyperdrive` pointing to Neon `stockroom-step21-test` using NO-BYPASSRLS role `stockroom_app_test`.
-4. Set secrets/bindings: BETTER_AUTH_SECRET, BETTER_AUTH_URL, MCP_RESOURCE_URL, REQUIRE_SAFE_DB_ROLE=true.
-5. Apply Better Auth D1 migrations / Neon migrations as needed.
-6. Deploy `wrangler deploy --env staging` and run smoke tests.
+`BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `MCP_RESOURCE_URL`, `REQUIRE_SAFE_DB_ROLE`, `DEV_NEON_URL`.
+
+Stripe secrets are **not** set in staging yet (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_*`), so billing pages render but checkout/portal return `BILLING_NOT_CONFIGURED`.
+
+## Live smoke tests (real HTTP)
+
+| Check | Result |
+|---|---|
+| Landing `/` | 200 |
+| `/sign-in` | 200 |
+| All `/app/*` pages (dashboard, products, stock, movements, low stock, suppliers, POs, reorder, analytics, sales, orders, MCP tools, team, billing, settings) | 200 authenticated |
+| `/api/app/products` | 200 JSON |
+| `/api/app/billing` | 200 JSON (Free Beta, 4 plans) |
+| `/mcp` unauthenticated POST | 401 |
+| `/app/dashboard` unauthenticated | 302 to `/sign-in` |
+| Sign-up / sign-in | 200; organization + admin membership created |
+| Sign-out with Origin header | 200; dashboard then 302, API then 401 |
+| Sign-out without Origin | 403 (CSRF protection; expected) |
+| Cross-tenant test (2 organizations) | Other org gets 404 for read/update/delete, empty list, 404 on cross-tenant sales item |
+
+## Database
+
+- Neon project `stockroom-step21-test`, branch `br-withered-dawn-bcdplxu9`, PG17.
+- Runtime role `stockroom_app_test`: `rolsuper=false`, `rolbypassrls=false`.
+- RLS enabled+forced on all tenant/business/billing tables.
+
+## Not verified
+
+- Real Claude/ChatGPT host connection (OAuth + tool calls + widget rendering).
+- Stripe Checkout / Customer Portal / real webhook delivery (no Stripe key).
+- Browser E2E (no browser automation run against these pages in this pass).
