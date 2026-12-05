@@ -31,6 +31,9 @@ function getPool(env: DbEnv): Pool {
 }
 
 export function createAuthDb(env: DbEnv): AuthDb {
+  // Tests inject a fake auth DB so route-guard logic runs without a network.
+  const testDb = (env as { __testAuthDb?: AuthDb }).__testAuthDb;
+  if (testDb) return testDb;
   const pool = getPool(env);
   const prepare = (sql: string): Prepared => {
     const pgSql = toPg(sql);

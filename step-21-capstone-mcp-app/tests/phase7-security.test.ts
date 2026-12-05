@@ -26,7 +26,7 @@ describe("Phase 7 security regressions", () => {
   });
 
   it("API returns 401 unauthenticated and 403 no-membership", async () => {
-    const env = { DB: { prepare: () => ({ bind: () => ({ first: async () => null }) }) } } as any;
+    const env = { __testAuthDb: { prepare: () => ({ bind: () => ({ first: async () => null }) }), batch: async () => [] } } as any;
     const noAuth = { api: { getSession: async () => null } } as any;
     const noMember = { api: { getSession: async () => ({ user: { id: "u1", email: "a@b.com" } }) } } as any;
     const req = new Request("https://example.com/api/app/products");
@@ -38,7 +38,7 @@ describe("Phase 7 security regressions", () => {
 
   it("API rejects invalid UUID path params", async () => {
     const env = {
-      DB: { prepare: (sql: string) => ({ bind: (..._args: any[]) => ({ first: async () => sql.includes('FROM "member"') ? { orgId: "org_a", role: "owner" } : null }) }) }
+      __testAuthDb: { prepare: (sql: string) => ({ bind: (..._args: any[]) => ({ first: async () => sql.includes('FROM "member"') ? { orgId: "org_a", role: "owner" } : null }) }), batch: async () => [] }
     } as any;
     const auth = { api: { getSession: async () => ({ user: { id: "u1", email: "a@b.com" } }) } } as any;
     const req = new Request("https://example.com/api/app/products/not-a-uuid");
@@ -50,7 +50,7 @@ describe("Phase 7 security regressions", () => {
 
   it("API rejects non-JSON mutation content type", async () => {
     const env = {
-      DB: { prepare: (sql: string) => ({ bind: (..._args: any[]) => ({ first: async () => sql.includes('FROM "member"') ? { orgId: "org_a", role: "owner" } : null }) }) }
+      __testAuthDb: { prepare: (sql: string) => ({ bind: (..._args: any[]) => ({ first: async () => sql.includes('FROM "member"') ? { orgId: "org_a", role: "owner" } : null }) }), batch: async () => [] }
     } as any;
     const auth = { api: { getSession: async () => ({ user: { id: "u1", email: "a@b.com" } }) } } as any;
     const req = new Request("https://example.com/api/app/products", { method: "POST", headers: { "content-type": "text/plain" }, body: "x" });

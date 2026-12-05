@@ -420,6 +420,31 @@ textarea.input{min-height:84px;height:auto;resize:vertical}
   .section-head{padding:16px}
   .table{min-width:520px}
 }
+
+/* Floating assistant chat */
+.chat-widget{position:fixed;right:22px;bottom:22px;z-index:900;display:flex;flex-direction:column;align-items:flex-end;gap:12px}
+.chat-panel{width:min(380px,calc(100vw - 32px));height:min(520px,calc(100vh - 130px));background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow-lg);display:none;flex-direction:column;overflow:hidden}
+.chat-panel.open{display:flex}
+.chat-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 14px;border-bottom:1px solid var(--line);background:var(--bg-subtle)}
+.chat-title{font-weight:700;font-size:14px;color:#24324a}
+.chat-sub{font-size:11px;color:var(--muted);margin-top:2px}
+.chat-close{width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#667085;font-size:14px}
+.chat-close:hover{background:#eef1f6}
+.chat-body{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;background:#fbfcfe}
+.chat-msg{max-width:85%;padding:10px 12px;border-radius:12px;font-size:13px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
+.chat-msg.bot{background:#fff;border:1px solid var(--line);color:#24324a;align-self:flex-start;border-bottom-left-radius:4px}
+.chat-msg.user{background:var(--accent);color:#fff;align-self:flex-end;border-bottom-right-radius:4px}
+.chat-chips{display:flex;gap:6px;flex-wrap:wrap;padding:10px 14px 0;background:#fbfcfe}
+.chat-chip{font-size:12px;padding:6px 10px;border:1px solid var(--line-strong);border-radius:999px;background:#fff;color:#425166}
+.chat-chip:hover{background:var(--accent-soft);border-color:#dde5ff;color:var(--accent-ink)}
+.chat-form{display:flex;gap:8px;padding:12px 14px;border-top:1px solid var(--line);background:#fff}
+.chat-input{flex:1;height:38px;padding:8px 12px;border:1px solid var(--line-strong);border-radius:10px;font-size:13px;min-width:0}
+.chat-input:focus{outline:2px solid #b9c7ff;outline-offset:1px}
+.chat-send{height:38px;padding:0 14px;border-radius:10px;background:var(--accent);color:#fff;font-weight:600;font-size:13px}
+.chat-fab{width:56px;height:56px;border-radius:50%;background:var(--accent);color:#fff;box-shadow:0 8px 24px rgba(79,110,247,.4);display:flex;align-items:center;justify-content:center;transition:transform .15s}
+.chat-fab:hover{transform:scale(1.05)}
+.chat-fab svg{width:24px;height:24px}
+@media (max-width:640px){.chat-widget{right:14px;bottom:14px}.chat-panel{height:min(480px,calc(100vh - 110px))}}
 `;
 
 const APP_JS = `
@@ -465,6 +490,90 @@ const APP_JS = `
     closeMenus();
   });
 
+  // Floating assistant chat: answers from the workspace's real data through the app API.
+  const chatFab = document.getElementById('chatFab');
+  const chatPanel = document.getElementById('chatPanel');
+  const chatClose = document.getElementById('chatClose');
+  const chatBody = document.getElementById('chatBody');
+  const chatForm = document.getElementById('chatForm');
+  const chatInput = document.getElementById('chatInput');
+  function chatOpen(open) {
+    if (!chatPanel) return;
+    chatPanel.classList.toggle('open', open);
+    chatFab && chatFab.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) chatInput && chatInput.focus();
+  }
+  chatFab && chatFab.addEventListener('click', () => chatOpen(!chatPanel.classList.contains('open')));
+  chatClose && chatClose.addEventListener('click', () => chatOpen(false));
+  function addMsg(text, who) {
+    if (!chatBody) return;
+    const d = document.createElement('div');
+    d.className = 'chat-msg ' + (who || 'bot');
+    d.textContent = text;
+    chatBody.appendChild(d);
+    chatBody.scrollTop = chatBody.scrollHeight;
+  }
+  async function chatApi(path) {
+    const res = await fetch(path, { headers: { 'content-type': 'application/json' } });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data || data.ok === false) throw new Error((data && data.error && data.error.message) || 'Request failed');
+    return data.data;
+  }
+  function chatMoney(c) { const n = Number(c); return Number.isFinite(n) ? '$' + (n / 100).toFixed(2) : '-'; }
+  async function chatAnswer(text) {
+    const q = text.toLowerCase();
+    try {
+      if (q.includes('low') || q.includes('reorder')) {
+        const rows = await chatApi('/api/app/low-stock');
+        addMsg(rows.length ? 'Low stock (' + rows.length + '):\\n' + rows.slice(0, 10).map(r => '- ' + r.name + ' (SKU ' + r.sku + '): on hand ' + r.on_hand + ', reorder point ' + r.reorder_point).join('\\n') : 'No low-stock products right now.', 'bot');
+        return;
+      }
+      if (q.includes('purchase') || q.includes(' po') || q.startsWith('po') || q.includes('supplier order')) {
+        const rows = await chatApi('/api/app/purchase-orders');
+        const open = rows.filter(r => !['received', 'cancelled'].includes(String(r.status)));
+        addMsg(open.length ? 'Open purchase orders (' + open.length + '):\\n' + open.slice(0, 10).map(r => '- ' + r.po_number + ' [' + r.status + ']').join('\\n') : 'No open purchase orders.', 'bot');
+        return;
+      }
+      if (q.includes('sale') || q.includes('customer') || q.includes('order')) {
+        const rows = await chatApi('/api/app/sales-orders');
+        addMsg(rows.length ? 'Sales orders (' + rows.length + '):\\n' + rows.slice(0, 10).map(r => '- ' + r.so_number + ' [' + r.status + '] ' + (r.customer_name || 'Walk-in') + ' ' + chatMoney(r.total_cents)).join('\\n') : 'No sales orders yet.', 'bot');
+        return;
+      }
+      if (q.includes('movement') || q.includes('stock')) {
+        const rows = await chatApi('/api/app/stock-movements?limit=10');
+        addMsg(rows.length ? 'Recent stock movements:\\n' + rows.slice(0, 10).map(r => '- ' + r.movement_type + ' ' + r.quantity + ' · ' + (r.name || r.product_id)).join('\\n') : 'No stock movements recorded.', 'bot');
+        return;
+      }
+      if (q.includes('supplier')) {
+        const rows = await chatApi('/api/app/suppliers');
+        addMsg(rows.length ? 'Suppliers (' + rows.length + '):\\n' + rows.slice(0, 10).map(r => '- ' + r.name + ' (' + r.supplier_code + ')').join('\\n') : 'No suppliers yet.', 'bot');
+        return;
+      }
+      if (q.includes('product')) {
+        const rows = await chatApi('/api/app/products');
+        addMsg(rows.length ? 'Products (' + rows.length + '):\\n' + rows.slice(0, 10).map(r => '- ' + r.name + ' (SKU ' + r.sku + ')').join('\\n') : 'No products yet.', 'bot');
+        return;
+      }
+      addMsg('I can answer questions about low stock, purchase orders, sales orders, stock movements, products and suppliers. This chat reads your real workspace data; no AI model is connected in this build.', 'bot');
+    } catch (err) {
+      addMsg('Could not load data: ' + (err && err.message ? err.message : 'Request failed'), 'bot');
+    }
+  }
+  chatForm && chatForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = (chatInput.value || '').trim();
+    if (!text) return;
+    addMsg(text, 'user');
+    chatInput.value = '';
+    chatAnswer(text);
+  });
+  Array.from(document.querySelectorAll('[data-chat-q]')).forEach((b) => b.addEventListener('click', () => {
+    const map = { low: 'Which products are low stock?', po: 'Which purchase orders are open?', so: 'Show my sales orders', moves: 'Summarize recent stock movements' };
+    const text = map[b.getAttribute('data-chat-q')] || b.textContent || '';
+    addMsg(text, 'user');
+    chatAnswer(text);
+  }));
+
   const signOutBtn = document.getElementById('signOutBtn');
   signOutBtn && signOutBtn.addEventListener('click', async () => {
     signOutBtn.setAttribute('disabled', 'true');
@@ -505,6 +614,33 @@ export function renderAppShell(opts: ShellOptions): string {
     </div>
   </div>
   <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
+  <div class="chat-widget" id="chatWidget">
+    <div class="chat-panel" id="chatPanel" role="dialog" aria-label="Stockroom assistant">
+      <div class="chat-head">
+        <div>
+          <div class="chat-title">Stockroom Assistant</div>
+          <div class="chat-sub">Answers from your real workspace data · no AI model connected</div>
+        </div>
+        <button class="chat-close" type="button" id="chatClose" aria-label="Close chat">✕</button>
+      </div>
+      <div class="chat-body" id="chatBody">
+        <div class="chat-msg bot">Hi! I can answer questions about your workspace data: low stock, purchase orders, sales orders, stock movements, products and suppliers. Try a chip below or type a question.</div>
+      </div>
+      <div class="chat-chips">
+        <button class="chat-chip" type="button" data-chat-q="low">Low stock</button>
+        <button class="chat-chip" type="button" data-chat-q="po">Open POs</button>
+        <button class="chat-chip" type="button" data-chat-q="so">Sales orders</button>
+        <button class="chat-chip" type="button" data-chat-q="moves">Movements</button>
+      </div>
+      <form class="chat-form" id="chatForm">
+        <input class="chat-input" id="chatInput" placeholder="Ask about your inventory..." autocomplete="off" aria-label="Ask the assistant">
+        <button class="chat-send" type="submit">Send</button>
+      </form>
+    </div>
+    <button class="chat-fab" type="button" id="chatFab" aria-label="Open assistant chat" aria-expanded="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12a8 8 0 0 1-8 8H5l-2 2V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8Z"/><path d="M8 11h8M8 15h5"/></svg>
+    </button>
+  </div>
   <script>${APP_JS}</script>
 </body>
 </html>`;

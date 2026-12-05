@@ -19,7 +19,7 @@ describe("Phase 3 navigation", () => {
   it("marks implemented pages and keeps routes resolvable", () => {
     const items = flattenNav();
     expect(items.length).toBeGreaterThan(5);
-    const implemented = ["/app/dashboard","/app/analytics","/app/sales","/app/orders","/app/products","/app/stock-levels","/app/stock-movements","/app/low-stock","/app/suppliers","/app/purchase-orders","/app/reorder","/app/ai-assistant","/app/mcp-tools","/app/team","/app/settings"];
+    const implemented = ["/app/dashboard","/app/analytics","/app/sales","/app/orders","/app/products","/app/stock-levels","/app/stock-movements","/app/low-stock","/app/suppliers","/app/purchase-orders","/app/reorder","/app/mcp-tools","/app/team","/app/settings"];
     for (const href of implemented) {
       const item = findNavItem(href);
       expect(item, href).toBeTruthy();
@@ -48,6 +48,9 @@ describe("Phase 3 shell", () => {
     expect(html).toContain("Ada Lovelace");
     expect(html).toContain("CONTENT");
     expect(html).toContain('href="/app/products"');
+    expect(html).toContain("Stockroom Assistant");
+    expect(html).toContain('id="chatFab"');
+    expect(html).not.toContain('href="/app/ai-assistant"');
   });
 
   it("renders coming-soon placeholder without fake actions", () => {
@@ -103,7 +106,17 @@ describe("Phase 3 app route guards", () => {
   function makeAuth(session: any) {
     return { api: { getSession: async () => session } } as any;
   }
-  const env = { DB: { prepare: () => ({ bind: () => ({ first: async () => null }) }) } } as any;
+  function makeAuthDb(first: (sql: string) => any) {
+    return {
+      prepare: (sql: string) => ({
+        bind: (..._args: any[]) => ({ first: async () => first(sql) }),
+        first: async () => first(sql),
+      }),
+      batch: async () => [],
+      __pool: {},
+    };
+  }
+  const env = { __testAuthDb: makeAuthDb(() => null) } as any;
 
   it("redirects unauthenticated users to sign-in", async () => {
     const req = new Request("https://example.com/app/dashboard");
@@ -122,17 +135,11 @@ describe("Phase 3 app route guards", () => {
 
   it("redirects /app to /app/dashboard for authorized users", async () => {
     const envWithOrg = {
-      DB: {
-        prepare: (sql: string) => ({
-          bind: (..._args: any[]) => ({
-            first: async () => {
-              if (sql.includes('FROM "member"')) return { orgId: "org_1", role: "owner" };
-              if (sql.includes('FROM "organization"')) return { name: "Acme Hardware" };
-              return null;
-            },
-          }),
-        }),
-      },
+      __testAuthDb: makeAuthDb((sql: string) => {
+        if (sql.includes('FROM "member"')) return { orgId: "org_1", role: "owner" };
+        if (sql.includes('FROM "organization"')) return { name: "Acme Hardware" };
+        return null;
+      }),
     } as any;
     const req = new Request("https://example.com/app");
     const res = await handleAppRequest(req, envWithOrg, makeAuth({ user: { id: "u1", email: "ada@example.com", name: "Ada" } }));

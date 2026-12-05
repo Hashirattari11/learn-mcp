@@ -196,7 +196,7 @@ describe("Phase 5 app API auth guards", () => {
   it("returns 403 when session has no org membership", async () => {
     const req = new Request("https://example.com/api/app/products");
     const auth = { api: { getSession: async () => ({ user: { id: "u1", email: "a@b.com" } }) } } as any;
-    const env = { DB: { prepare: () => ({ bind: () => ({ first: async () => null }) }) } } as any;
+    const env = { __testAuthDb: { prepare: () => ({ bind: () => ({ first: async () => null }) }), batch: async () => [] } } as any;
     const res = await handleAppApi(req, env, auth);
     expect(res?.status).toBe(403);
   });

@@ -102,49 +102,36 @@ export function renderOrdersPage(): string {
   </script>`;
 }
 
-export function renderAiAssistantPage(): string {
-  return `${pageHeader("AI & MCP", "AI Assistant", "Workspace-aware assistant. This page is honest about availability: no AI provider/key is configured in this build.", "")}
-  <section class="section-card"><div class="section-head"><div><h2 class="section-title">Assistant</h2><p class="section-sub">Read-only inventory help. Destructive actions require explicit confirmation in product flows.</p></div></div>
-  <div class="section-body">
-    <div id="chat" style="border:1px solid #e6eaf1;border-radius:12px;padding:14px;min-height:220px;background:#fbfcfe;margin-bottom:12px;">
-      <div class="notice" style="display:block;background:#eef4ff;border:1px solid #d8e5ff;color:#3557c7;">AI model integration is not configured for this staging build. No fake responses will be generated. You can still use the quick data checks below (real workspace data).</div>
-    </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
-      <button class="btn" type="button" data-q="low">Which products are low stock?</button>
-      <button class="btn" type="button" data-q="pos">Which purchase orders are open?</button>
-      <button class="btn" type="button" data-q="sos">Sales orders summary</button>
-      <button class="btn" type="button" data-q="moves">Summarize recent stock movements</button>
-    </div>
-    <div style="display:flex;gap:10px;"><input id="q" class="input" placeholder="Ask about inventory (data-backed quick checks only)" style="flex:1;"><button id="send" class="btn btn-primary" type="button">Run check</button></div>
-    <div id="err" class="notice notice-error" style="display:none;margin-top:10px;"></div>
-  </div></section>
-  <script>${base}
-  const chat = document.getElementById('chat');
-  function add(role, text){ const d=document.createElement('div'); d.style.margin='10px 0'; d.innerHTML='<div style="font-size:12px;color:#6a7687;font-weight:700;margin-bottom:4px">'+esc(role)+'</div><div style="white-space:pre-wrap;line-height:1.6;color:#24324a">'+esc(text)+'</div>'; chat.appendChild(d); }
-  async function answer(kind){
-    document.getElementById('err').style.display='none';
-    try {
-      if (kind==='low'){ const rows = await api('/api/app/low-stock'); add('Assistant', rows.length? ('Low stock products ('+rows.length+'):\\n' + rows.map(r=>'- '+r.name+' (SKU '+r.sku+'): on hand '+r.on_hand+', reorder point '+r.reorder_point).join('\\n')) : 'No low-stock products right now.'); return; }
-      if (kind==='pos'){ const rows = await api('/api/app/purchase-orders'); const open = rows.filter(p=>!['received','cancelled'].includes(String(p.status))); add('Assistant', open.length? ('Open purchase orders ('+open.length+'):\\n'+open.map(p=>'- '+p.po_number+' ['+p.status+']').join('\\n')) : 'No open purchase orders.'); return; }
-      if (kind==='sos'){ const rows = await api('/api/app/sales-orders'); add('Assistant', rows.length? ('Sales orders ('+rows.length+'):\\n'+rows.slice(0,10).map(o=>'- '+o.so_number+' ['+o.status+'] '+(o.customer_name||'Walk-in')+' $'+money(o.total_cents)).join('\\n')) : 'No sales orders yet.'); return; }
-      if (kind==='moves'){ const rows = await api('/api/app/stock-movements?limit=10'); add('Assistant', rows.length? ('Recent movements:\\n'+rows.map(m=>'- '+m.movement_type+' '+m.quantity+' - '+(m.name||m.product_id)).join('\\n')) : 'No stock movements recorded.'); return; }
-      add('Assistant','This staging build supports data-backed quick checks only (low stock, open POs, sales orders, recent movements). No AI model is configured.');
-    } catch(e){ const el=document.getElementById('err'); el.textContent=e.message; el.style.display='block'; }
-  }
-  document.querySelectorAll('[data-q]').forEach(b=>b.addEventListener('click', ()=>answer(b.getAttribute('data-q'))));
-  document.getElementById('send').addEventListener('click', ()=>{ const v=document.getElementById('q').value.toLowerCase(); if(v.includes('low')) return answer('low'); if(v.includes('purchase')||v.includes('po')) return answer('pos'); if(v.includes('sale')||v.includes('order')||v.includes('customer')) return answer('sos'); if(v.includes('movement')||v.includes('stock')) return answer('moves'); return answer('other'); });
-  </script>`;
-}
-
-export function renderMcpToolsPage(): string {
+export function renderMcpToolsPage(origin: string): string {
   const tools = ['list_products','get_product','create_product','update_product','list_suppliers','get_supplier','create_supplier','update_supplier','list_stock_levels','get_low_stock_products','record_stock_movement','list_stock_movements','list_purchase_orders','get_purchase_order','create_purchase_order','update_purchase_order','show_products','show_stock_levels','show_reorder_form','show_purchase_order','inventory_dashboard'];
-  return `${pageHeader("AI & MCP", "MCP Tools", "MCP endpoint and registered inventory tools/widgets for this workspace.", "")}
-  <section class="section-card"><div class="section-body">
-    <p style="margin:0 0 8px;"><strong>MCP endpoint:</strong> <code>/mcp</code> (on the deployed worker URL)</p>
-    <p style="margin:0 0 8px;color:#55657a;line-height:1.7;">Auth: Better Auth MCP/OAuth flow. Real Claude/ChatGPT host compatibility is <strong>NOT VERIFIED</strong> in this environment.</p>
-    <p style="margin:0 0 14px;color:#55657a;line-height:1.7;">All tool calls are server-side, authenticated, tenant-scoped, and role-checked. Mutations require explicit intent/confirmation.</p>
+  const mcpUrl = `${origin.replace(/\/+$/, "")}/mcp`;
+  return `${pageHeader("AI & MCP", "MCP Tools", "Connect Stockroom to Claude (or any MCP host) and use the registered inventory tools.", "")}
+  <section class="section-card" style="margin-bottom:18px;"><div class="section-head"><div><h2 class="section-title">Connect in Claude</h2><p class="section-sub">Add Stockroom as a custom connector, then sign in when prompted.</p></div></div>
+  <div class="section-body">
+    <div class="field" style="margin-bottom:14px;"><span class="muted">MCP server URL</span>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px;">
+        <code id="mcpUrl" style="padding:10px 12px;background:#f8fafc;border:1px solid #e6eaf1;border-radius:10px;word-break:break-all;">${esc(mcpUrl)}</code>
+        <button class="btn" type="button" id="copyMcpUrl">Copy link</button>
+      </div>
+    </div>
+    <ol style="margin:0 0 12px;padding-left:20px;line-height:1.9;color:#425166;">
+      <li>Open <strong>Claude</strong> → <strong>Settings</strong> → <strong>Connectors</strong> → <strong>Add custom connector</strong>.</li>
+      <li>Name it <strong>Stockroom</strong> and paste the MCP server URL above.</li>
+      <li>Click <strong>Connect</strong>. Claude opens the Stockroom sign-in page: sign in with your workspace account and approve access.</li>
+      <li>Start a chat in Claude and ask for something like “show my products” or “what is low stock?”.</li>
+    </ol>
+    <div class="notice" style="display:block;background:#f8fafc;border:1px solid #e6eaf1;color:#55657a;">
+      <strong>ChatGPT:</strong> add the same URL as a custom MCP server in ChatGPT Connectors (developer mode) when available.
+      <br><strong>Auth:</strong> Better Auth MCP/OAuth flow. Every tool call is authenticated, tenant-scoped and role-checked; mutations require explicit intent/confirmation.
+    </div>
+  </div></section>
+  <section class="section-card"><div class="section-head"><div><h2 class="section-title">Registered tools</h2><p class="section-sub">Tools exposed on /mcp by this deployment.</p></div></div>
+  <div class="section-body">
     <div class="table-wrap"><table class="table"><thead><tr><th>Tool / Widget tool</th><th>Status</th></tr></thead><tbody>${tools.map(t=>`<tr><td><code>${esc(t)}</code></td><td><span class="badge badge-ok">Registered (local)</span></td></tr>`).join('')}</tbody></table></div>
-  </div></section>`;
+  </div></section>
+  <script>
+  (() => { const b = document.getElementById('copyMcpUrl'); if (!b) return; b.addEventListener('click', async () => { const text = document.getElementById('mcpUrl')?.textContent || ''; try { await navigator.clipboard.writeText(text); b.textContent = 'Copied!'; setTimeout(() => { b.textContent = 'Copy link'; }, 1800); } catch { window.prompt('Copy the MCP URL:', text); } }); })();
+  </script>`;
 }
 
 export function renderTeamPage(orgName: string, role: string, email: string): string {
