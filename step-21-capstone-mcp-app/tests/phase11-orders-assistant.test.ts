@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { ALLOWED_ORDER_TRANSITIONS } from "../src/sales-service";
 import { sanitizeHistory } from "../src/assistant";
+import { movementDelta, safeError, stockMovementDbType } from "../src/inventory-service";
 
 describe("customer order state machine", () => {
   it("allows only documented transitions", () => {
@@ -13,6 +15,27 @@ describe("customer order state machine", () => {
     expect(ALLOWED_ORDER_TRANSITIONS.shipped).toEqual(["delivered"]);
     expect(ALLOWED_ORDER_TRANSITIONS.delivered).toEqual([]);
     expect(ALLOWED_ORDER_TRANSITIONS.cancelled).toEqual([]);
+  });
+});
+
+describe("inventory error handling", () => {
+  it("maps the app's 'adjustment' to the database's 'adjusted'", () => {
+    expect(stockMovementDbType("adjustment")).toBe("adjusted");
+    expect(stockMovementDbType("received")).toBe("received");
+    expect(stockMovementDbType("sold")).toBe("sold");
+    expect(movementDelta("adjustment", -2)).toBe(-2);
+    expect(movementDelta("received", 5)).toBe(5);
+    expect(movementDelta("sold", 5)).toBe(-5);
+  });
+
+  it("turns Zod and Postgres constraint errors into recoverable errors", () => {
+    const parsed = z.object({ a: z.string() }).safeParse({});
+    const ze = safeError(parsed.success ? null : parsed.error);
+    expect(ze.code).toBe("VALIDATION");
+    expect(safeError({ code: "23505" }).code).toBe("CONFLICT");
+    expect(safeError({ code: "23514" }).code).toBe("VALIDATION");
+    expect(safeError({ code: "23503" }).code).toBe("VALIDATION");
+    expect(safeError(new Error("boom")).code).toBe("INTERNAL");
   });
 });
 

@@ -12,6 +12,16 @@ export class InventoryError extends Error {
 }
 export function safeError(error: unknown): InventoryError {
   if (error instanceof InventoryError) return error;
+  // Zod validation errors are the caller's fault, not an internal failure.
+  if (error instanceof z.ZodError) {
+    const first = error.issues[0];
+    return new InventoryError("VALIDATION", first?.message || "Invalid input.", true);
+  }
+  // Map common Postgres constraint errors to clear, recoverable responses.
+  const pgCode = (error as { code?: unknown } | null)?.code;
+  if (pgCode === "23505") return new InventoryError("CONFLICT", "This record already exists.", true);
+  if (pgCode === "23514") return new InventoryError("VALIDATION", "The data violates a business rule.", true);
+  if (pgCode === "23503") return new InventoryError("VALIDATION", "A related record is missing or still in use.", true);
   return new InventoryError("INTERNAL", "The operation could not be completed. Please try again.", true);
 }
 
@@ -96,6 +106,11 @@ export function movementDelta(type: string, quantity: number): number {
   if (type === "received") return Math.abs(quantity);
   if (type === "sold") return -Math.abs(quantity);
   return quantity; // adjustment uses signed quantity
+}
+
+// The API/UI say "adjustment"; the stock_movements CHECK constraint stores "adjusted".
+export function stockMovementDbType(type: string): string {
+  return type === "adjustment" ? "adjusted" : type;
 }
 
 
@@ -268,7 +283,7 @@ export async function recordStockMovement(env: DbEnv, ctx: TenantContext, raw: z
 
     const mv = await tx.query(`INSERT INTO stock_movements (org_id, movement_id, product_id, movement_type, quantity, reference_type, reference_id, note)
       VALUES ($1, gen_random_uuid(), $2, $3, $4, 'manual', $5, $6) RETURNING *`,
-      [ctx.orgId, input.productId, input.movementType, input.quantity, input.referenceId ?? null, input.note ?? null]);
+      [ctx.orgId, input.productId, stockMovementDbType(input.movementType), input.quantity, input.referenceId ?? null, input.note ?? null]);
     return { movement: mv.rows[0], delta };
   });
 }
@@ -276,7 +291,7 @@ export async function listStockMovements(env: DbEnv, ctx: TenantContext, opts: {
   return tenantTx(env, ctx, async (tx) => {
     const params: unknown[] = []; const clauses: string[] = [];
     if (opts.productId) { params.push(opts.productId); clauses.push(`m.product_id = $${params.length}`); }
-    if (opts.movementType) { params.push(opts.movementType); clauses.push(`m.movement_type = $${params.length}`); }
+    if (opts.movementType) { params.push(stockMovementDbType(opts.movementType)); clauses.push(`m.movement_type = $${params.length}`); }
     params.push(Math.min(Math.max(opts.limit ?? 100, 1), 200));
     const r = await tx.query(`SELECT m.*, p.sku, p.name FROM stock_movements m LEFT JOIN products p ON p.product_id = m.product_id
       ${clauses.length ? `WHERE ${clauses.join(" AND ")}` : ""} ORDER BY m.occurred_at DESC LIMIT $${params.length}`, params);
@@ -360,14 +375,22 @@ export async function createPurchaseOrder(env: DbEnv, ctx: TenantContext, raw: z
       if (!Number.isInteger(unit) || unit < 0) throw new InventoryError("VALIDATION", "Invalid unit cost.", true);
       priced.push({ productId: item.productId, quantity: item.quantity, unitCostCents: unit });
     }
+    // Merge repeated product lines: the items table is unique per (po, product).
+    const merged = new Map<string, { productId: string; quantity: number; unitCostCents: number }>();
+    for (const item of priced) {
+      const existing = merged.get(item.productId);
+      if (existing) { existing.quantity += item.quantity; }
+      else merged.set(item.productId, { ...item });
+    }
+    const lines = [...merged.values()];
     const po = await tx.query(`INSERT INTO purchase_orders (org_id, supplier_id, po_number, expected_at, notes, created_by_user_id)
       VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`, [ctx.orgId, input.supplierId, input.poNumber, input.expectedAt ?? null, input.notes ?? null, ctx.userId]);
     const poId = po.rows[0].po_id as string;
-    for (const item of priced) {
+    for (const item of lines) {
       await tx.query(`INSERT INTO purchase_order_items (org_id, po_item_id, po_id, product_id, quantity, unit_cost_cents)
         VALUES ($1, gen_random_uuid(), $2, $3, $4, $5)`, [ctx.orgId, poId, item.productId, item.quantity, item.unitCostCents]);
     }
-    return { ...po.rows[0], total_cents: computeOrderTotalCents(priced), items: priced.length };
+    return { ...po.rows[0], total_cents: computeOrderTotalCents(priced), items: lines.length };
   });
 }
 export async function addPurchaseOrderItems(env: DbEnv, ctx: TenantContext, poId: string, items: z.infer<typeof purchaseOrderItemSchema>[]) {
