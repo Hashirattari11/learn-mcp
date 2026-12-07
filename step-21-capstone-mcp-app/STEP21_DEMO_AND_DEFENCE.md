@@ -41,6 +41,25 @@ Official requirements (Step 21 README + `SUBMITTING.md` section 10):
 Fallback: if Claude/ChatGPT are not connected, demo the web app only and say "host integration is not verified
 in this recording".
 
+## Ready-to-record Stockroom demo (seeded workspace)
+
+Sign in as the workspace owner, then record these screens in order (about 3 minutes):
+
+1. **Dashboard** - real KPI counts, low-stock alert, recent movements. Say: "Every number is from this company's Neon data."
+2. **Products** - open A4 Paper Ream: on hand is below its reorder point. Show Black Pen Box and White Labels with healthy stock.
+3. **Stock Movements** - show the received entries and the shipped movement created by a customer order. Say: "Movements are immutable; shipping writes one movement in the same transaction."
+4. **Low Stock** - A4 Paper Ream appears because on-hand <= reorder point.
+5. **Suppliers** - Karachi Paper Co. and Indus Packaging.
+6. **Purchase Orders** - open PO-DEMO (submitted) and show its items/total. Mention that receiving is the next workflow.
+7. **Customer Orders** - open the Orders page: Ayesha Traders (draft, catalog + manual Gift Wrapping item), Bilal Store (confirmed, stock reserved), Usman Wholesale (shipped, stock deducted).
+8. **Order details** - click View on Usman Wholesale: items, status history, stock movements.
+9. **Sales** - real totals by status and top products; point out that unpaid value is not collected money.
+10. **AI Assistant** - ask "Which products are low in stock and what purchase orders are open?" and show the answer built from this workspace.
+11. **MCP Tools** - copy the MCP URL and show the Claude connection steps.
+12. **Billing** - Free Beta plus the $19/$49/$99 monthly plans.
+
+Do not show passwords, cookies or the API keys. Record with OBS or Xbox Game Bar, upload unlisted, and put the link in `NOTES.md`.
+
 ## Project defence outline (up to 10 minutes, with voice)
 
 Talk through your own code. Open the repo at the tag. Suggested structure:
