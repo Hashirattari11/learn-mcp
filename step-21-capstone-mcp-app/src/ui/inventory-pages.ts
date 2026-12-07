@@ -489,14 +489,21 @@ export function renderPurchaseOrdersPage(): string {
     } catch(e) { body.innerHTML = '<tr><td colspan="5" class="table-empty">Could not load purchase orders.</td></tr>'; showMsg(document.getElementById('pageMsg'), e.message, false); }
   }
   function nextStatuses(status) {
-    const map = {draft:['submitted','cancelled'], submitted:['approved','cancelled'], approved:['ordered','cancelled'], ordered:['received','cancelled'], received:[], cancelled:[]};
+    const map = {draft:['submitted','cancelled'], submitted:['approved','cancelled'], approved:['ordered','cancelled'], ordered:['cancelled'], partially_received:[], received:[], cancelled:[]};
     return map[status] || [];
   }
   async function openDetail(id) {
     try {
       const po = await api('/api/app/purchase-orders/'+encodeURIComponent(id));
       document.getElementById('poDetailTitle').textContent = 'Purchase order ' + (po.po_number || '');
-      const items = (po.items||[]).map(i => '<tr><td>'+esc(i.name||i.product_id)+'</td><td>'+esc(i.sku||'')+'</td><td>'+esc(i.quantity)+'</td><td>'+fmtMoney(i.unit_cost_cents)+'</td><td>'+fmtMoney(i.line_total_cents ?? (Number(i.quantity)*Number(i.unit_cost_cents)))+'</td></tr>').join('') || '<tr><td colspan="5" class="table-empty">No line items.</td></tr>';
+      const receivable = ['submitted','approved','ordered','partially_received'].includes(String(po.status));
+      const items = (po.items||[]).map(i => {
+        const remaining = Number(i.quantity) - Number(i.received_quantity||0);
+        const cell = receivable && remaining > 0
+          ? '<input class="input recv-qty" data-item="'+esc(i.po_item_id)+'" type="number" min="0" max="'+remaining+'" value="'+remaining+'" style="max-width:110px;">'
+          : '<span class="muted">'+esc(i.received_quantity||0)+' received</span>';
+        return '<tr><td>'+esc(i.name||i.product_id)+'</td><td>'+esc(i.sku||'')+'</td><td>'+esc(i.quantity)+'</td><td>'+esc(i.received_quantity||0)+'</td><td>'+fmtMoney(i.unit_cost_cents)+'</td><td>'+fmtMoney(i.line_total_cents ?? (Number(i.quantity)*Number(i.unit_cost_cents)))+'</td><td>'+cell+'</td></tr>';
+      }).join('') || '<tr><td colspan="7" class="table-empty">No line items.</td></tr>';
       const actions = nextStatuses(po.status).map(s => '<button class="btn" data-status="'+esc(s)+'" data-po="'+esc(po.po_id)+'" type="button">Mark '+esc(s)+'</button>').join(' ');
       document.getElementById('poDetailBody').innerHTML = '<div class="grid-form" style="margin-bottom:16px;">' +
         '<div class="field"><span class="muted">Supplier</span><div>'+esc(po.supplier_name||po.supplier_id)+'</div></div>' +
@@ -505,9 +512,9 @@ export function renderPurchaseOrdersPage(): string {
         '<div class="field"><span class="muted">Total (server-calculated)</span><div>'+fmtMoney(po.total_cents)+'</div></div>' +
         '<div class="field full"><span class="muted">Notes</span><div>'+esc(po.notes||'-')+'</div></div>' +
         '</div>' +
-        '<div class="table-wrap"><table class="table"><thead><tr><th>Product</th><th>SKU</th><th>Qty</th><th>Unit cost</th><th>Line total</th></tr></thead><tbody>'+items+'</tbody></table></div>' +
-        '<p class="muted" style="margin-top:12px;font-size:12px;">Totals are calculated by the server from stored line items.</p>';
-      document.getElementById('poDetailFoot').innerHTML = '<button type="button" class="btn" id="closePoDetailBtn2">Close</button>' + (actions ? '<div class="row-actions">'+actions+'</div>' : '');
+        '<div class="table-wrap"><table class="table"><thead><tr><th>Product</th><th>SKU</th><th>Qty</th><th>Received</th><th>Unit cost</th><th>Line total</th><th>Receive now</th></tr></thead><tbody>'+items+'</tbody></table></div>' +
+        '<p class="muted" style="margin-top:12px;font-size:12px;">Totals are calculated by the server from stored line items. Receiving increases stock once per received unit.</p>';
+      document.getElementById('poDetailFoot').innerHTML = '<button type="button" class="btn" id="closePoDetailBtn2">Close</button>' + (receivable ? '<button type="button" class="btn btn-primary" id="receivePoBtn">Receive</button>' : '') + (actions ? '<div class="row-actions">'+actions+'</div>' : '');
       document.getElementById('closePoDetailBtn2').addEventListener('click', ()=>document.getElementById('poDetailDialog').close());
       document.getElementById('poDetailFoot').querySelectorAll('[data-status]').forEach(btn => btn.addEventListener('click', async () => {
         const status = btn.getAttribute('data-status'); const poId = btn.getAttribute('data-po');
@@ -517,6 +524,21 @@ export function renderPurchaseOrdersPage(): string {
         try { await api('/api/app/purchase-orders/'+encodeURIComponent(poId), {method:'PATCH', body: JSON.stringify({status})}); showToast('Purchase order updated.'); document.getElementById('poDetailDialog').close(); load(); }
         catch(err) { showMsg(document.getElementById('pageMsg'), err.message, false); }
       }));
+      const receiveBtn = document.getElementById('receivePoBtn');
+      if (receiveBtn) receiveBtn.addEventListener('click', async () => {
+        const lines = [...document.querySelectorAll('.recv-qty')]
+          .map(inp => ({ poItemId: inp.getAttribute('data-item'), quantity: Number(inp.value) }))
+          .filter(x => x.poItemId && x.quantity > 0);
+        if (!lines.length) { showToast('Enter at least one quantity to receive.'); return; }
+        if (!confirm('Receive these quantities into stock?')) return;
+        receiveBtn.disabled = true;
+        try {
+          await api('/api/app/purchase-orders/'+encodeURIComponent(po.po_id)+'/receive', {method:'POST', body: JSON.stringify({items: lines})});
+          showToast('Purchase order received.');
+          document.getElementById('poDetailDialog').close();
+          load();
+        } catch(err) { showMsg(document.getElementById('pageMsg'), err.message, false); receiveBtn.disabled = false; }
+      });
       document.getElementById('poDetailDialog').showModal();
     } catch(err) { showMsg(document.getElementById('pageMsg'), err.message, false); }
   }
