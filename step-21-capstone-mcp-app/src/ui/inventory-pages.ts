@@ -566,10 +566,10 @@ export function renderReorderPage(): string {
   <div id="pageMsg" class="notice" style="display:none;margin-bottom:16px;"></div>
   <div class="content-grid">
     <section class="section-card">
-      <div class="section-head"><div><h2 class="section-title">Low-stock products</h2><p class="section-sub">Select a product to prefill the reorder form.</p></div></div>
+      <div class="section-head"><div><h2 class="section-title">Reorder suggestions</h2><p class="section-sub">Suggested quantity subtracts open purchase orders. Approving creates a DRAFT PO only - nothing is sent to the supplier.</p></div></div>
       <div class="section-body">
-        <div class="table-wrap" tabindex="0"><table class="table"><thead><tr><th>Product</th><th>On hand</th><th>Reorder point</th><th>Suggested</th><th>Action</th></tr></thead>
-        <tbody id="lowBody"><tr><td colspan="5" class="table-empty">Loading...</td></tr></tbody></table></div>
+        <div class="table-wrap" tabindex="0"><table class="table"><thead><tr><th>Product</th><th>On hand</th><th>Reorder point</th><th>On order</th><th>Suggested</th><th>Action</th></tr></thead>
+        <tbody id="lowBody"><tr><td colspan="6" class="table-empty">Loading...</td></tr></tbody></table></div>
       </div>
     </section>
     <section class="section-card">
@@ -596,9 +596,9 @@ export function renderReorderPage(): string {
   async function loadLow() {
     const body = document.getElementById('lowBody');
     try {
-      const rows = await api('/api/app/low-stock');
-      if (!rows.length) { body.innerHTML = '<tr><td colspan="5" class="table-empty">No low-stock products right now.</td></tr>'; return; }
-      body.innerHTML = rows.map(r => '<tr><td style="font-weight:600;color:#24324a">'+esc(r.name)+'</td><td>'+esc(r.on_hand)+'</td><td>'+esc(r.reorder_point)+'</td><td>'+esc(r.suggested_order_qty)+'</td><td><button class="btn" type="button" data-pick="'+esc(r.product_id)+'" data-qty="'+esc(r.suggested_order_qty||1)+'" data-supplier="'+esc(r.supplier_id||'')+'">Use</button></td></tr>').join('');
+      const rows = await api('/api/app/reorder-suggestions');
+      if (!rows.length) { body.innerHTML = '<tr><td colspan="6" class="table-empty">No low-stock products right now.</td></tr>'; return; }
+      body.innerHTML = rows.map(r => '<tr><td style="font-weight:600;color:#24324a">'+esc(r.name)+'</td><td>'+esc(r.on_hand)+'</td><td>'+esc(r.reorder_point)+'</td><td>'+esc(r.on_order)+'</td><td>'+esc(r.suggested_qty)+'</td><td><button class="btn" type="button" data-pick="'+esc(r.product_id)+'" data-qty="'+esc(r.suggested_qty||1)+'" data-supplier="'+esc(r.supplier_id||'')+'">Prefill</button> '+(r.suggested_qty>0 && r.supplier_id ? '<button class="btn btn-primary" type="button" data-approve="1" data-product="'+esc(r.product_id)+'" data-qty="'+esc(r.suggested_qty)+'" data-supplier="'+esc(r.supplier_id)+'">Approve</button>' : '<button class="btn" type="button" data-dismiss="1">Dismiss</button>')+'</td></tr>').join('');
       body.querySelectorAll('[data-pick]').forEach(btn => btn.addEventListener('click', () => {
         document.getElementById('rProductId').value = btn.getAttribute('data-pick') || '';
         document.getElementById('rQty').value = btn.getAttribute('data-qty') || '1';
@@ -606,7 +606,17 @@ export function renderReorderPage(): string {
         if (sid) document.getElementById('rSupplierId').value = sid;
         showToast('Reorder form prefilled.');
       }));
-    } catch(e) { body.innerHTML = '<tr><td colspan="5" class="table-empty">Could not load low-stock products.</td></tr>'; }
+      body.querySelectorAll('[data-approve]').forEach(btn => btn.addEventListener('click', async () => {
+        if (!confirm('Approve this suggestion and create a DRAFT purchase order? Nothing is sent to the supplier.')) return;
+        btn.disabled = true;
+        try {
+          const po = await api('/api/app/reorder', {method:'POST', body: JSON.stringify({ supplierId: btn.getAttribute('data-supplier'), items: [{ productId: btn.getAttribute('data-product'), quantity: Number(btn.getAttribute('data-qty')) }] })});
+          document.getElementById('createdPo').innerHTML = '<div class="notice notice-ok" style="display:block;">Approved: draft purchase order <strong>'+esc(po.po_number)+'</strong>. <a href="/app/purchase-orders">Review it</a></div>';
+          loadLow();
+        } catch(err) { showMsg(document.getElementById('pageMsg'), err.message, false); btn.disabled = false; }
+      }));
+      body.querySelectorAll('[data-dismiss]').forEach(btn => btn.addEventListener('click', () => { const tr = btn.closest('tr'); if (tr) tr.remove(); }));
+    } catch(e) { body.innerHTML = '<tr><td colspan="6" class="table-empty">Could not load reorder suggestions.</td></tr>'; }
   }
   document.getElementById('reorderForm').addEventListener('submit', async (e) => {
     e.preventDefault();

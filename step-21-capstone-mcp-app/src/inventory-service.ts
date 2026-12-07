@@ -261,6 +261,39 @@ export async function getLowStockProducts(env: DbEnv, ctx: TenantContext, opts: 
     return r.rows;
   });
 }
+/**
+ * Reorder suggestions. Documented rule:
+ *   deficit   = reorder_point - on_hand - on_order (open POs)
+ *   suggested = deficit <= 0 ? 0 : max(reorder_qty, deficit)
+ * On-order quantity comes from submitted/approved/ordered/partially received POs.
+ * These are suggestions only: creating a PO requires explicit approval.
+ */
+export async function getReorderSuggestions(env: DbEnv, ctx: TenantContext, opts: { limit?: number } = {}) {
+  return tenantTx(env, ctx, async (tx) => {
+    const limit = Math.min(Math.max(opts.limit ?? 100, 1), 200);
+    const r = await tx.query(`
+      SELECT p.product_id, p.sku, p.name, p.reorder_point, p.reorder_qty, p.supplier_id, s.name AS supplier_name,
+        COALESCE(st.on_hand, 0)::int AS on_hand,
+        COALESCE(oo.qty, 0)::int AS on_order,
+        GREATEST(p.reorder_point - COALESCE(st.on_hand, 0) - COALESCE(oo.qty, 0), 0)::int AS deficit,
+        CASE WHEN p.reorder_point - COALESCE(st.on_hand, 0) - COALESCE(oo.qty, 0) <= 0 THEN 0
+             ELSE GREATEST(p.reorder_qty, p.reorder_point - COALESCE(st.on_hand, 0) - COALESCE(oo.qty, 0))::int END AS suggested_qty
+      FROM products p
+      LEFT JOIN suppliers s ON s.supplier_id = p.supplier_id
+      LEFT JOIN (SELECT product_id, SUM(on_hand)::int AS on_hand FROM inventory_stock GROUP BY product_id) st ON st.product_id = p.product_id
+      LEFT JOIN (
+        SELECT poi.product_id, SUM(poi.quantity - poi.received_quantity)::int AS qty
+        FROM purchase_order_items poi JOIN purchase_orders po ON po.po_id = poi.po_id
+        WHERE po.status IN ('submitted','approved','ordered','partially_received')
+        GROUP BY poi.product_id
+      ) oo ON oo.product_id = p.product_id
+      WHERE p.active = TRUE AND COALESCE(st.on_hand, 0) <= p.reorder_point
+      ORDER BY deficit DESC, p.name ASC
+      LIMIT $1`, [limit]);
+    return r.rows;
+  });
+}
+
 export async function recordStockMovement(env: DbEnv, ctx: TenantContext, raw: z.infer<typeof movementSchema>) {
   requireStaff(ctx);
   const input = movementSchema.parse(raw);

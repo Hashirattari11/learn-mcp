@@ -6,6 +6,7 @@ import {
   createSupplier,
   deactivateProduct,
   getLowStockProducts,
+  getReorderSuggestions,
   getProduct,
   getPurchaseOrder,
   getSupplier,
@@ -153,6 +154,9 @@ export async function handleAppApi(request: Request, authEnv: AuthEnv, auth: Aut
         const data = await listStockLevels(authEnv, tenant, { productId: asString(url.searchParams.get("productId")), limit: asInt(url.searchParams.get("limit")) } as any);
         return json({ ok: true, data });
       }
+    }
+    if (tail[0] === "reorder-suggestions" && method === "GET" && tail.length === 1) {
+      return json({ ok: true, data: await getReorderSuggestions(authEnv, tenant, { limit: asInt(url.searchParams.get("limit")) }) });
     }
     if (tail[0] === "low-stock" && method === "GET" && tail.length === 1) {
       const data = await getLowStockProducts(authEnv, tenant, { limit: asInt(url.searchParams.get("limit")) } as any);
