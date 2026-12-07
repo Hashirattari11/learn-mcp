@@ -17,6 +17,7 @@ import {
   recordStockMovement,
   updateProduct,
   updatePurchaseOrder,
+  receivePurchaseOrder,
   updateSupplier,
   safeError,
   InventoryError,
@@ -186,6 +187,9 @@ export async function handleAppApi(request: Request, authEnv: AuthEnv, auth: Aut
         const id = requireUuid(tail[1], 'id');
         if (method === "GET") return json({ ok: true, data: await getPurchaseOrder(authEnv, tenant, id) });
         if (method === "PATCH") return json({ ok: true, data: await updatePurchaseOrder(authEnv, tenant, { ...(await readJson<any>(request)), poId: id }) });
+      }
+      if (tail.length === 3 && tail[2] === "receive" && method === "POST") {
+        return json({ ok: true, data: await receivePurchaseOrder(authEnv, tenant, requireUuid(tail[1], 'id'), await readJson<any>(request)) });
       }
     }
 

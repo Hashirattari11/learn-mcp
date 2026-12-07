@@ -12,7 +12,7 @@ import {
   listProducts, getProduct, createProduct, updateProduct, deactivateProduct,
   listSuppliers, getSupplier, createSupplier, updateSupplier,
   listStockLevels, getLowStockProducts, recordStockMovement, listStockMovements,
-  listPurchaseOrders, getPurchaseOrder, createPurchaseOrder, updatePurchaseOrder,
+  listPurchaseOrders, getPurchaseOrder, createPurchaseOrder, updatePurchaseOrder, receivePurchaseOrder,
   getInventoryDashboardSummary,
 } from "./inventory-service";
 
@@ -186,6 +186,17 @@ export function registerInventoryTools(server: McpServer, ctx: TenantContext, en
       return ok("Purchase order updated.", await updatePurchaseOrder(env, ctx, rest as any));
     } catch (e) { return fail(e); }
   });
+
+  server.registerTool("receive_purchase_order", {
+    title: "Receive purchase order",
+    description: "Record received quantities for purchase-order items (partial receiving supported). Increases stock exactly once per received unit, writes stock-in movements and updates the purchase-order status to partially received or received. Requires manager or owner role.",
+    inputSchema: {
+      poId: id,
+      items: z.array(z.object({ poItemId: z.string().uuid(), quantity: z.number().int().positive().max(1_000_000) })).min(1).max(200),
+    },
+    outputSchema: { result: z.record(z.string(), z.unknown()) },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  }, async ({ poId, items }) => { try { return ok("Purchase order received.", await receivePurchaseOrder(env, ctx, poId, { items })); } catch (e) { return fail(e); } });
 
   // Phase 6: widget-backed tools for MCP Apps intent selection.
   registerAppTool(server, "show_products", {

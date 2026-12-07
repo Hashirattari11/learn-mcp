@@ -410,6 +410,46 @@ export async function addPurchaseOrderItems(env: DbEnv, ctx: TenantContext, poId
     return getPurchaseOrderInTx(tx, ctx, poId);
   });
 }
+export const receivePurchaseOrderSchema = z.object({
+  items: z.array(z.object({
+    poItemId: z.string().uuid(),
+    quantity: z.number().int().positive().max(1_000_000),
+  })).min(1).max(200),
+});
+
+/** Records received quantities: stock-in once per received unit, then updates PO status. */
+export async function receivePurchaseOrder(env: DbEnv, ctx: TenantContext, poId: string, raw: z.infer<typeof receivePurchaseOrderSchema>) {
+  requireManager(ctx);
+  const input = receivePurchaseOrderSchema.parse(raw);
+  return tenantTx(env, ctx, async (tx) => {
+    const poRes = await tx.query(`SELECT * FROM purchase_orders WHERE po_id = $1 FOR UPDATE`, [poId]);
+    const po: any = poRes.rows[0];
+    if (!po) throw new InventoryError("NOT_FOUND", "Purchase order not found for this company.", true);
+    if (!["submitted", "approved", "ordered", "partially_received"].includes(String(po.status))) {
+      throw new InventoryError("INVALID_TRANSITION", "Only a submitted, approved, ordered or partially received purchase order can be received.", true);
+    }
+    for (const line of input.items) {
+      const itemRes = await tx.query(`SELECT * FROM purchase_order_items WHERE po_item_id = $1 AND po_id = $2 FOR UPDATE`, [line.poItemId, poId]);
+      const item: any = itemRes.rows[0];
+      if (!item) throw new InventoryError("NOT_FOUND", "A purchase-order item was not found on this order.", true);
+      const remaining = Number(item.quantity) - Number(item.received_quantity);
+      if (line.quantity > remaining) {
+        throw new InventoryError("VALIDATION", `Cannot receive ${line.quantity}; only ${remaining} remaining on this line.`, true);
+      }
+      await tx.query(`INSERT INTO inventory_stock (org_id, stock_id, product_id, location, on_hand)
+        VALUES ($1, gen_random_uuid(), $2, 'main', 0) ON CONFLICT (org_id, product_id, location) DO NOTHING`, [ctx.orgId, item.product_id]);
+      await tx.query(`UPDATE inventory_stock SET on_hand = on_hand + $2, updated_at = now() WHERE product_id = $1 AND location = 'main'`, [item.product_id, line.quantity]);
+      await tx.query(`INSERT INTO stock_movements (org_id, movement_id, product_id, movement_type, quantity, reference_type, reference_id, note)
+        VALUES ($1, gen_random_uuid(), $2, 'received', $3, 'purchase_order', $4, $5)`, [ctx.orgId, item.product_id, line.quantity, poId, `Received on ${po.po_number}`]);
+      await tx.query(`UPDATE purchase_order_items SET received_quantity = received_quantity + $2 WHERE po_item_id = $1`, [line.poItemId, line.quantity]);
+    }
+    const openRes = await tx.query(`SELECT COUNT(*)::int AS n FROM purchase_order_items WHERE po_id = $1 AND received_quantity < quantity`, [poId]);
+    const fully = Number((openRes.rows[0] as any)?.n ?? 0) === 0;
+    await tx.query(`UPDATE purchase_orders SET status = $2, received_at = CASE WHEN $3 THEN now() ELSE received_at END, updated_at = now() WHERE po_id = $1`, [poId, fully ? "received" : "partially_received", fully]);
+    return getPurchaseOrderInTx(tx, ctx, poId);
+  });
+}
+
 export async function updatePurchaseOrder(env: DbEnv, ctx: TenantContext, raw: z.infer<typeof purchaseOrderUpdateSchema>) {
   requireManager(ctx);
   const input = purchaseOrderUpdateSchema.parse(raw);
