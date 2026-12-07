@@ -20,8 +20,8 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     label: "Sales",
     items: [
-      { label: "Sales", href: "/app/sales", icon: "trending-up", group: "Sales", implemented: true, description: "Sales context" },
-      { label: "Orders", href: "/app/orders", icon: "shopping-cart", group: "Sales", implemented: true, description: "Order workflows" },
+      { label: "Sales", href: "/app/sales", icon: "trending-up", group: "Sales", implemented: true, description: "Sales metrics from real orders" },
+      { label: "Customer Orders", href: "/app/orders", icon: "shopping-cart", group: "Sales", implemented: true, description: "Create, track and ship customer orders" },
     ],
   },
   {
@@ -44,6 +44,7 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     label: "AI & MCP",
     items: [
+      { label: "AI Assistant", href: "/app/ai-assistant", icon: "bot", group: "AI & MCP", implemented: true, description: "Ask about your workspace data" },
       { label: "MCP Tools", href: "/app/mcp-tools", icon: "plug", group: "AI & MCP", implemented: true, description: "MCP endpoint, Claude connection and tools" },
     ],
   },

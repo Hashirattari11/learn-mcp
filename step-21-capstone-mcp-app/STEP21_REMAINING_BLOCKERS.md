@@ -1,31 +1,32 @@
-﻿# Step 21 - Remaining Blockers (2026-12-06)
+﻿# Step 21 - Remaining Blockers (2026-12-07, after the business-workflow rebuild)
 
-## External blockers (cannot be completed by the agent in this environment)
+## External / owner-dependent
 
-1. **Claude / ChatGPT host verification (HIGH).** OAuth dynamic client registration is fixed (was HTTP 500; now 201) and authorize redirects to sign-in, but completing the connection needs an interactive authenticated browser session in the host. `/mcp` is live and returns 401 unauthenticated. No `claude.png` / `chatgpt.png` yet.
-2. **Stripe checkout/portal verification (HIGH).** No Stripe secret key or dashboard access is available here. Billing code, plans, webhook handling and tests are complete; live test-mode Checkout/Portal runs need the owner's test key and the webhook endpoint configured in the Stripe Dashboard.
-3. **Client validation - WAIVED BY OWNER (2026-12-06).** The owner decided client validation is not required for this submission. `CLIENT.md` keeps the prepared discovery notes, proposal and acceptance tests marked PENDING; no feedback is invented and none is claimed.
-4. **Demo video and project defence video (MEDIUM).** Not recordable in this environment; links are marked PENDING in `NOTES.md`.
-5. **Submission form / directory listing (LOW).** Owner action; not submitted.
+1. **MCP host session (HIGH).** OAuth dynamic client registration is fixed (201) and authorize redirects to sign-in, but completing the Claude/ChatGPT connection needs an interactive browser login and consent. No `claude.png` / `chatgpt.png` yet.
+2. **Stripe credentials (HIGH).** No Stripe test key or dashboard access here. Billing UI/API/webhook code and tests are complete; live Checkout, Portal and webhook delivery are unverified. Add `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_*` to staging (`npm run stripe:setup`, then `npm run stripe:push-secrets`).
+3. **Neon credential rotation (MEDIUM).** A connection string appeared in local output in an earlier session. Owner action: rotate `stockroom_app_test` and update `DEV_NEON_URL`. Not done (explicitly out of scope in recent tasks).
+4. **Demo and defence videos (MEDIUM).** Not recorded. Recording plan: `STEP21_DEMO_AND_DEFENCE.md`.
+5. **Client validation.** Waived by the owner (2026-12-06).
+6. **Production deployment.** Not done by design; requires separate approval.
+7. **Final tag.** `step-21-done` points to `ed41ca6`; later commits exist and the tag was not force-moved.
 
-## Owner actions
+## Incomplete product work (implementable, not blocked)
 
-6. **Rotate the Neon runtime password (MEDIUM) - NOT DONE.** A connection string appeared in local command output during an earlier session. The owner must rotate `stockroom_app_test` and update `DEV_NEON_URL`; the 2026-12-06 audit task explicitly prohibited changing credentials.
-7. **Production deploy (LOW).** Not done by design; requires separate explicit approval. Staging is live.
+8. **Purchase-order partial receiving** (receiving records, per-item received quantities, stock-in exactly once).
+9. **Returns** (customer/supplier returns recorded as stock-in only after goods arrive).
+10. **Reorder suggestions** with outstanding-PO subtraction and approve/reject state.
+11. **AI Assistant write actions** (preview + confirm loop); the assistant is currently read-only.
+12. **Stock movement reasons** (damage, loss, return) beyond received/sold/adjustment.
+13. **Product detail page** combining stock and movement history.
+14. **Team administration UI** (invite/remove is available as MCP tools, not fully in the web UI).
+15. **Mobile/accessibility audit** with a real browser.
 
-## Known limitations (documented, not blockers)
+## Verified working now
 
-8. **Auth storage deviation:** Better Auth data lives in Neon Postgres instead of D1 (CF D1 free-tier limit 10/10), under the owner's migration order. Better Auth, sessions, organizations and roles are preserved. Documented in `NOTES.md` and the migration plan.
-9. **No Hyperdrive binding:** CF Hyperdrive limit reached (10); staging uses `DEV_NEON_URL` with the Neon serverless driver. RLS/tenancy unchanged.
-10. **Auth tables are not RLS-protected** (Better Auth manages them); all tenant/business tables are RLS-enabled and forced.
-11. **Vitest close warning:** tests pass (89 passed / 1 skipped, exit code 0 at the last run) but workerd/Miniflare file handles delay Vite shutdown (`close timed out after 10000ms`). The hanging-process reporter showed only FILEHANDLE entries with no application stack.
-12. **In-app chat widget is data-backed, not an AI model** (AI Assistant page removed at the owner's request).
-13. **Sales Orders exist; no CRM/customer pipeline** is claimed or faked.
-
-## Verified working
-
-- Staging Worker: https://learn-mcp-step-21-staging.hashirattari73.workers.dev
-- `/mcp`: https://learn-mcp-step-21-staging.hashirattari73.workers.dev/mcp
-- Sign-up/sign-in, org + membership provisioning, dashboard, products, stock, suppliers, purchase orders, sales orders, customers, billing page, MCP tools page.
-- Tenant isolation on the live deployment with two organizations.
-- Runtime DB role `stockroom_app_test`: `rolsuper=false`, `rolbypassrls=false`.
+- Staging: https://learn-mcp-step-21-staging.hashirattari73.workers.dev
+- Customer orders with manual items, state machine, reservations, shipping stock movements, history and detail view.
+- Sales overview from real aggregates.
+- Real AI Assistant (Workers AI) answering from tenant-scoped data, with provider abstraction and honest setup/error states.
+- MCP OAuth registration + authorize; sales MCP tools registered.
+- RLS forced on all tenant tables; runtime role NO-BYPASSRLS; cross-tenant access denied on live staging.
+- 94 tests passed / 1 skipped, exit code 0.

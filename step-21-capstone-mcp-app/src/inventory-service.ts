@@ -36,6 +36,7 @@ export const productCreateSchema = z.object({
   supplierId: z.string().uuid(),
   category: z.string().max(80).optional(),
   unitCostCents: z.number().int().min(0).max(100_000_000),
+  sellingPriceCents: z.number().int().min(0).max(100_000_000).optional(),
   reorderPoint: z.number().int().min(0).max(1_000_000).optional(),
   reorderQty: z.number().int().positive().max(1_000_000).optional(),
 });
@@ -149,8 +150,8 @@ export async function createProduct(env: DbEnv, ctx: TenantContext, input: z.inf
     if (!sup.rows.length) throw new InventoryError("NOT_FOUND", "Supplier not found for this company.", true);
     const dup = await tx.query(`SELECT 1 FROM products WHERE sku = $1`, [input.sku]);
     if (dup.rows.length) throw new InventoryError("CONFLICT", "A product with this SKU already exists.", true);
-    const r = await tx.query(`INSERT INTO products (org_id, supplier_id, sku, name, category, unit_cost_cents, reorder_point, reorder_qty)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`, [ctx.orgId, input.supplierId, input.sku, input.name, input.category ?? "general", input.unitCostCents, input.reorderPoint ?? 0, input.reorderQty ?? 1]);
+    const r = await tx.query(`INSERT INTO products (org_id, supplier_id, sku, name, category, unit_cost_cents, selling_price_cents, reorder_point, reorder_qty)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`, [ctx.orgId, input.supplierId, input.sku, input.name, input.category ?? "general", input.unitCostCents, input.sellingPriceCents ?? null, input.reorderPoint ?? 0, input.reorderQty ?? 1]);
     return r.rows[0];
   });
 }
@@ -159,7 +160,7 @@ export async function updateProduct(env: DbEnv, ctx: TenantContext, productId: s
   return tenantTx(env, ctx, async (tx) => {
     const existing = await tx.query(`SELECT * FROM products WHERE product_id = $1`, [productId]);
     if (!existing.rows.length) throw new InventoryError("NOT_FOUND", "Product not found for this company.", true);
-    const allowed: Record<string, string> = { sku: "sku", name: "name", supplierId: "supplier_id", category: "category", unitCostCents: "unit_cost_cents", reorderPoint: "reorder_point", reorderQty: "reorder_qty", active: "active" };
+    const allowed: Record<string, string> = { sku: "sku", name: "name", supplierId: "supplier_id", category: "category", unitCostCents: "unit_cost_cents", sellingPriceCents: "selling_price_cents", reorderPoint: "reorder_point", reorderQty: "reorder_qty", active: "active" };
     const fields: string[] = []; const params: unknown[] = [productId];
     for (const [key, column] of Object.entries(allowed)) {
       if (input[key as keyof typeof input] !== undefined) { params.push(input[key as keyof typeof input]); fields.push(`${column} = $${params.length}`); }

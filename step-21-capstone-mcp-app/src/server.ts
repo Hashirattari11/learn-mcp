@@ -3,6 +3,7 @@ import { registerInventoryTools } from "./inventory-tools";
 import { registerWidgetResources } from "./widgets";
 import { instrumentServer } from "./observability";
 import { registerCompanyTools } from "./company-tools";
+import { registerSalesTools } from "./sales-tools";
 import { registerBillingTools } from "./billing-tools";
 import { registerDraftTools } from "./draft-tools";
 import { registerSkills } from "./skills";
@@ -28,6 +29,7 @@ export function createServer(ctx: TenantContext, env: DbEnv): McpServer {
   // Extras wired to the MCP surface: KV-cached company settings, self-serve
   // billing, per-user Durable Object drafts, and the weekly-reorder skill.
   registerCompanyTools(server, ctx, env);
+  registerSalesTools(server, ctx, env);
   registerBillingTools(server, ctx, env);
   registerDraftTools(server, ctx, env, { submit: false });
   registerSkills(server, ctx, env);

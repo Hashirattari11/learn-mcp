@@ -16,6 +16,11 @@ export interface DbEnv {
   DEV_NEON_URL?: string;
   KV?: KVNamespace;
   AI?: { run: (model: string, input: unknown) => Promise<unknown> };
+  /** Optional model override for Workers AI. */
+  AI_MODEL?: string;
+  /** Alternative AI provider for the assistant (server-side secret). */
+  OPENAI_API_KEY?: string;
+  OPENAI_MODEL?: string;
   USER_STATE?: DurableObjectNamespace<UserState>;
   COMPANY_USAGE?: DurableObjectNamespace<CompanyUsage>;
   STRIPE_SECRET_KEY?: string;

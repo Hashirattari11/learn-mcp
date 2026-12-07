@@ -22,9 +22,10 @@ import {
   InventoryError,
 } from "./inventory-service";
 
-import { listCustomers, createCustomer, listSalesOrders, getSalesOrder, createSalesOrder, updateSalesOrderStatus } from "./sales-service";
+import { listCustomers, createCustomer, listSalesOrders, getSalesOrder, createSalesOrder, updateSalesOrderStatus, getSalesSummary } from "./sales-service";
 import { createBillingPortalSession, createUpgradeCheckoutSession, getBillingPageData, isPaidPlan, type BillingDbEnv, type PaidPlanName } from "./billing";
 import { createSalesOrderPayment } from "./payments-service";
+import { askAssistant, getAssistantProvider, sanitizeHistory, type AssistantEnv } from "./assistant";
 
 type Auth = ReturnType<typeof createAuth>;
 
@@ -210,6 +211,11 @@ export async function handleAppApi(request: Request, authEnv: AuthEnv, auth: Aut
       if (method === "POST" && tail.length === 1) return json({ ok: true, data: await createCustomer(authEnv, tenant, await readJson<any>(request)) }, 201);
     }
 
+    // SALES SUMMARY (real aggregates from customer orders)
+    if (tail[0] === "sales-summary" && method === "GET" && tail.length === 1) {
+      return json({ ok: true, data: await getSalesSummary(authEnv, tenant, { from: asString(url.searchParams.get("from")), to: asString(url.searchParams.get("to")) }) });
+    }
+
     // SALES ORDERS
     if (tail[0] === "sales-orders") {
       if (method === "GET" && tail.length === 1) return json({ ok: true, data: await listSalesOrders(authEnv, tenant, { status: asString(url.searchParams.get("status")), limit: asInt(url.searchParams.get("limit")) }) });
@@ -218,6 +224,30 @@ export async function handleAppApi(request: Request, authEnv: AuthEnv, auth: Aut
       if (tail.length === 3 && tail[2] === "status" && method === "POST") return json({ ok: true, data: await updateSalesOrderStatus(authEnv, tenant, requireUuid(tail[1], 'id'), await readJson<any>(request)) });
       if (tail.length === 3 && tail[2] === "pay" && method === "POST") return json({ ok: true, data: await createSalesOrderPayment(authEnv as BillingDbEnv, tenant, requireUuid(tail[1], 'id')) });
     }
+    // AI ASSISTANT (read-only over the company's own data)
+    if (tail[0] === "assistant") {
+      if (method === "GET" && tail.length === 1) {
+        const provider = getAssistantProvider(authEnv as AssistantEnv);
+        return json({ ok: true, data: { configured: Boolean(provider), provider: provider?.id ?? null } });
+      }
+      if (method === "POST" && tail.length === 1) {
+        const body = await readJson<any>(request);
+        const history = sanitizeHistory(body?.messages);
+        if (!history.length) return json({ ok: false, error: { code: "VALIDATION", message: "Send at least one message." } }, 400);
+        try {
+          const result = await askAssistant(authEnv as AssistantEnv, tenant, history);
+          if (!result.configured) {
+            return json({ ok: false, error: { code: "AI_NOT_CONFIGURED", message: "No AI provider is configured on this deployment. Add a Workers AI binding or an OPENAI_API_KEY server secret." } }, 503);
+          }
+          return json({ ok: true, data: result });
+        } catch (e) {
+          const detail = e instanceof Error ? e.message.slice(0, 300) : "unknown error";
+          console.error("assistant.provider_error", { detail });
+          return json({ ok: false, error: { code: "AI_PROVIDER_ERROR", message: `The AI provider could not answer: ${detail}` } }, 502);
+        }
+      }
+    }
+
     // BILLING (plan changes happen only through verified Stripe webhooks)
     if (tail[0] === "billing") {
       if (method === "GET" && tail.length === 1) {

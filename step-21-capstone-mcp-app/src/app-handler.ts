@@ -4,7 +4,7 @@ import { renderAccessDeniedPage, renderAppShell, renderComingSoonPage, type AppU
 import { findNavItem } from "./ui/nav";
 import { renderDashboardContent, type DashboardData } from "./ui/dashboard-page";
 import { renderLowStockPage, renderProductsPage, renderPurchaseOrdersPage, renderReorderPage, renderStockLevelsPage, renderStockMovementsPage, renderSuppliersPage } from "./ui/inventory-pages";
-import { renderAnalyticsPage, renderSalesPage, renderOrdersPage, renderMcpToolsPage, renderTeamPage, renderSettingsPage, renderBillingPage } from "./ui/extra-pages";
+import { renderAnalyticsPage, renderSalesPage, renderOrdersPage, renderMcpToolsPage, renderTeamPage, renderSettingsPage, renderBillingPage, renderAiAssistantPage } from "./ui/extra-pages";
 
 type Auth = ReturnType<typeof createAuth>;
 
@@ -153,11 +153,6 @@ export async function handleAppRequest(request: Request, authEnv: AuthEnv, auth:
     return redirect("/app/dashboard", 302);
   }
 
-  // AI Assistant page was replaced by the floating chat widget; keep old links working.
-  if (pathname === "/app/ai-assistant") {
-    return redirect("/app/dashboard", 302);
-  }
-
   if (pathname === "/app/dashboard") {
     const data = await loadDashboardData(authEnv, tenant.orgId);
     return html(
@@ -183,6 +178,7 @@ export async function handleAppRequest(request: Request, authEnv: AuthEnv, auth:
     "/app/reorder": { title: "Reorder Management", render: renderReorderPage },
     "/app/reorder-management": { title: "Reorder Management", render: renderReorderPage },
     "/app/analytics": { title: "Analytics", render: renderAnalyticsPage },
+    "/app/ai-assistant": { title: "AI Assistant", render: renderAiAssistantPage },
     "/app/sales": { title: "Sales", render: renderSalesPage },
     "/app/orders": { title: "Orders", render: renderOrdersPage },
     "/app/mcp-tools": { title: "MCP Tools", render: () => renderMcpToolsPage(url.origin) },
