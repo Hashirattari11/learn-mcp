@@ -4,7 +4,7 @@
 > The official README publishes no numerical marks distribution. Scores count only demonstrated
 > evidence; unverified requirements get zero or partial credit.
 
-## Estimated score: 713 / 1000
+## Estimated score: 723 / 1000
 
 | # | Requirement | Weight | Earned | Status | Evidence | Remaining gap |
 |---:|---|---:|---:|---|---|---|
@@ -28,13 +28,13 @@
 | 16 | SECURITY.md | 20 | 18 | PASS - LOCAL | Threat model + real evidence + role verification | No external pen test |
 | 17 | DISTRIBUTION / submission pack | 10 | 4 | PARTIAL | Deployment/distribution facts documented | Directory listing not selected/prepared |
 | **Documentation subtotal** | | **90** | **75** | | | |
-| 18 | Claude integration (real) | 60 | 8 | NOT VERIFIED | `/mcp` live and auth-enforced; widgets/tests local | No authenticated Claude connection, no `claude.png` |
-| 19 | ChatGPT integration (real) | 60 | 5 | NOT VERIFIED | Same generic MCP endpoint | No ChatGPT connection or screenshot |
+| 18 | Claude integration (real) | 60 | 15 | PARTIAL | OAuth registration fixed and verified (201), authorize redirects to sign-in | No authenticated Claude connection, no `claude.png` |
+| 19 | ChatGPT integration (real) | 60 | 8 | PARTIAL | Same generic MCP OAuth endpoint | No ChatGPT connection or screenshot |
 | 20 | 25-prompt evaluation (host) | 40 | 30 | PARTIAL | 25/25 local intent eval; dataset updated to Step 21 | No host execution |
 | 21 | Client validation | 40 | 8 | NOT APPLICABLE | Owner waived client validation on 2026-12-06; proposal + acceptance tests prepared in CLIENT.md | No client interview/demo (waived, not claimed) |
 | 22 | Media evidence (screenshots, demo, defence) | 20 | 0 | BLOCKED | - | Not recorded |
-| **Client-facing subtotal** | | **250** | **51** | | | |
-| **TOTAL** | | **1000** | **713** | | | |
+| **Client-facing subtotal** | | **250** | **61** | | | |
+| **TOTAL** | | **1000** | **723** | | | |
 
 ## Was 970 achieved?
 

@@ -2,7 +2,7 @@
 
 ## 1. Executive verdict
 
-The Stockroom Step 21 capstone is **genuinely working, deployed and tenant-isolated on staging**, with real authentication, a real Neon schema under forced RLS, a NO-BYPASSRLS runtime role, and a passing 16-file test suite. The **MCP host integration (Claude/ChatGPT), video evidence, host evaluations and Stripe checkout** remain **BLOCKED** because they need interactive external accounts this environment cannot access. Honest internal estimate: **713 / 1000** (not official grading). 970 is not evidence-supported.
+The Stockroom Step 21 capstone is **genuinely working, deployed and tenant-isolated on staging**, with real authentication, a real Neon schema under forced RLS, a NO-BYPASSRLS runtime role, and a passing 16-file test suite. The **MCP host integration (Claude/ChatGPT), video evidence, host evaluations and Stripe checkout** remain **BLOCKED** because they need interactive external accounts this environment cannot access. Honest internal estimate: **723 / 1000** (not official grading). 970 is not evidence-supported.
 
 ## 2. Staging URLs and deployment
 
@@ -72,8 +72,8 @@ Permissions are enforced server-side in the service layer (`requireStaff`/`requi
 
 | Host | Status | Evidence |
 |---|---|---|
-| Claude / Claude Desktop | **BLOCKED - NOT VERIFIED** | No `claude.png`; no authenticated connection in this environment |
-| ChatGPT custom MCP server | **BLOCKED - NOT VERIFIED** | No `chatgpt.png`; no authenticated connection |
+| Claude / Claude Desktop | **PARTIAL - host session still BLOCKED** | OAuth dynamic client registration fixed and verified (201); authorize redirects to `/sign-in`; no authenticated host session or `claude.png` |
+| ChatGPT custom MCP server | **PARTIAL - host session still BLOCKED** | Same generic MCP OAuth endpoint; no ChatGPT session or `chatgpt.png` |
 
 The generic MCP endpoint is live and auth-enforced (401), which is necessary but not sufficient.
 
@@ -85,6 +85,21 @@ The generic MCP endpoint is live and auth-enforced (401), which is necessary but
 - Portal without a Stripe customer: 400 `NO_SUBSCRIPTION`.
 - Webhook without secret: 500 (not configured); signature verification behavior was verified earlier with a temporary secret (unsigned 400, duplicate ignored, no plan grant from checkout alone).
 - **Live Stripe Checkout/Portal/webhook delivery: BLOCKED** (no Stripe credentials).
+
+## 9b. OAuth connector fix (2026-12-07)
+
+The owner's host reported: "Couldn't register with Hashirattari73 MCP's sign-in service" (`ofid_d69c8ffc70e72208`).
+Root cause found in the Worker logs: dynamic client registration returned HTTP 500 because two foreign keys in the
+Better Auth OAuth tables were wrong:
+
+- `oauthClientResource.clientId` referenced `oauthClient(id)` instead of `oauthClient(clientId)`.
+- `oauthClientResource.resourceId` referenced `oauthResource(id)` instead of `oauthResource(identifier)`, and
+  `oauthResource.identifier` lacked a unique constraint.
+
+Fixed in the live Neon database and in `db/migrations/007_better_auth.sql`. Verified after the fix:
+`POST /api/auth/oauth2/register` returns **201** with a client ID, and
+`GET /api/auth/oauth2/authorize?...` returns **302 to `/sign-in`** with the OAuth parameters preserved.
+The full host connection still needs the owner to sign in and approve consent in the browser.
 
 ## 10. Security findings
 
@@ -113,7 +128,7 @@ Other checks passed: parameterized SQL, Zod input validation, sealed confirmatio
 
 ## 13. Internal score (estimated rubric, NOT official)
 
-**713 / 1000**
+**723 / 1000**
 
 | Category | Weight | Earned | Status |
 |---|---:|---:|---|
@@ -128,8 +143,8 @@ Other checks passed: parameterized SQL, Zod input validation, sealed confirmatio
 | Monthly price + costs | 20 | 20 | PASS REAL |
 | Extras (KV, DO, Skills, billing) | 120 | 78 | PARTIAL |
 | Documentation (NOTES/CLIENT/SECURITY/DISTRIBUTION) | 90 | 75 | PARTIAL |
-| Claude integration | 60 | 8 | NOT VERIFIED |
-| ChatGPT integration | 60 | 5 | NOT VERIFIED |
+| Claude integration | 60 | 15 | PARTIAL |
+| ChatGPT integration | 60 | 8 | PARTIAL |
 | 25-prompt host evaluation | 40 | 30 | PARTIAL (local only) |
 | Client validation | 40 | 8 | NOT APPLICABLE (waived) |
 | Media evidence | 20 | 0 | BLOCKED |

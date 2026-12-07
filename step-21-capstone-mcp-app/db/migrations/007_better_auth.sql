@@ -135,7 +135,7 @@ CREATE TABLE IF NOT EXISTS "oauthClient" (
 CREATE TABLE IF NOT EXISTS "oauthResource" (
   "id" TEXT PRIMARY KEY,
   "resource" TEXT UNIQUE,
-  "identifier" TEXT,
+  "identifier" TEXT UNIQUE,
   "name" TEXT,
   "metadata" TEXT,
   "scopes" TEXT,
@@ -154,8 +154,8 @@ CREATE TABLE IF NOT EXISTS "oauthResource" (
 
 CREATE TABLE IF NOT EXISTS "oauthClientResource" (
   "id" TEXT PRIMARY KEY,
-  "clientId" TEXT NOT NULL REFERENCES "oauthClient"("id") ON DELETE CASCADE,
-  "resourceId" TEXT NOT NULL REFERENCES "oauthResource"("id") ON DELETE CASCADE,
+  "clientId" TEXT NOT NULL REFERENCES "oauthClient"("clientId") ON DELETE CASCADE,
+  "resourceId" TEXT NOT NULL REFERENCES "oauthResource"("identifier") ON DELETE CASCADE,
   "metadata" TEXT,
   "createdAt" TIMESTAMPTZ DEFAULT now()
 );
