@@ -25,8 +25,10 @@ export type AssistantEnv = DbEnv & {
 
 export type AssistantMessage = { role: "user" | "assistant"; content: string };
 
-const MAX_HISTORY = 12;
-const MAX_CONTENT = 4000;
+// Kept small so the snapshot + history + answer fit an 8k-context model
+// (for example Llama 3 70B on Replicate).
+const MAX_HISTORY = 8;
+const MAX_CONTENT = 2000;
 
 export function sanitizeHistory(raw: unknown): AssistantMessage[] {
   if (!Array.isArray(raw)) return [];
