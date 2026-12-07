@@ -15,8 +15,9 @@
     "embed": "node --env-file=.dev.vars node_modules/tsx/dist/cli.mjs scripts/embed.ts",
     "eval:retrieval": "node node_modules/tsx/dist/cli.mjs scripts/eval-retrieval.ts",
     "evals": "node --env-file=.dev.vars scripts/run-evals.mjs",
-    "stripe:setup": "node scripts/stripe-setup.mjs",
-    "stripe:verify": "node scripts/stripe-verify.mjs",
+    "stripe:setup": "node --env-file=.dev.vars scripts/stripe-setup.mjs",
+    "stripe:verify": "node --env-file=.dev.vars scripts/stripe-verify.mjs",
+    "stripe:push-secrets": "node scripts/push-stripe-secrets.mjs",
     "deploy:staging": "npm run build:widgets && wrangler deploy --env staging",
     "deploy:production": "npm run build:widgets && wrangler deploy",
     "deploy:dry-run": "npm run build:widgets && wrangler deploy --dry-run"
