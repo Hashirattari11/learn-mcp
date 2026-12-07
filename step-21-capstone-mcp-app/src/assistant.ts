@@ -16,8 +16,11 @@ import type { TenantContext } from "./tenant";
 
 export type AssistantEnv = DbEnv & {
   AI_MODEL?: string;
+  AI_PROVIDER?: string;
   OPENAI_API_KEY?: string;
   OPENAI_MODEL?: string;
+  REPLICATE_API_TOKEN?: string;
+  REPLICATE_MODEL?: string;
 };
 
 export type AssistantMessage = { role: "user" | "assistant"; content: string };
@@ -59,8 +62,39 @@ export async function buildCompanyContext(env: DbEnv, ctx: TenantContext): Promi
 
 export type AssistantProvider = { id: string; chat(messages: Array<{ role: string; content: string }>): Promise<string> };
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 export function getAssistantProvider(env: AssistantEnv): AssistantProvider | null {
-  if (env.AI && typeof env.AI.run === "function") {
+  const explicit = (env.AI_PROVIDER || "").trim().toLowerCase();
+
+  // Replicate: generic text models through the predictions API, polled until done.
+  if (env.REPLICATE_API_TOKEN && (explicit === "" || explicit === "replicate")) {
+    const model = env.REPLICATE_MODEL || "meta/meta-llama-3-70b-instruct";
+    return {
+      id: `replicate:${model}`,
+      async chat(messages) {
+        const prompt = messages.map((m) => `${m.role.toUpperCase()}: ${m.content}`).join("\n\n") + "\n\nASSISTANT:";
+        const headers = { authorization: `Bearer ${env.REPLICATE_API_TOKEN}`, "content-type": "application/json", prefer: "wait" };
+        const created = await fetch(`https://api.replicate.com/v1/models/${model}/predictions`, {
+          method: "POST", headers, body: JSON.stringify({ input: { prompt, max_tokens: 800, temperature: 0.2 } }),
+        });
+        let j: any = await created.json().catch(() => null);
+        if (!created.ok) throw new Error(j?.detail || `Replicate error (${created.status})`);
+        const deadline = Date.now() + 90_000;
+        while (j?.status && !["succeeded", "failed", "canceled"].includes(String(j.status))) {
+          if (Date.now() > deadline) throw new Error("Replicate prediction timed out.");
+          await sleep(2000);
+          const poll = await fetch(`https://api.replicate.com/v1/predictions/${j.id}`, { headers: { authorization: `Bearer ${env.REPLICATE_API_TOKEN}` } });
+          j = await poll.json().catch(() => j);
+        }
+        if (j?.status !== "succeeded") throw new Error(j?.error || `Replicate prediction ${j?.status || "failed"}.`);
+        const out = j.output;
+        return Array.isArray(out) ? out.join("") : String(out ?? "");
+      },
+    };
+  }
+
+  if (env.AI && typeof env.AI.run === "function" && explicit !== "openai") {
     const model = env.AI_MODEL || "@cf/meta/llama-4-scout-17b-16e-instruct";
     return {
       id: `workers-ai:${model}`,

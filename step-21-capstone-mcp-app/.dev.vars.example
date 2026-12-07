@@ -10,5 +10,12 @@ STRIPE_PRICE_BUSINESS=price_replace_me_business
 BILLING_REQUEST_STATE_SECRET=replace-with-random-hmac-secret
 PUBLIC_BASE_URL=http://localhost:8787
 
+# AI Assistant provider (optional): replicate | openai | workers-ai
+AI_PROVIDER=
+REPLICATE_API_TOKEN=r8_replace_me
+REPLICATE_MODEL=meta/meta-llama-3-70b-instruct
+OPENAI_API_KEY=
+OPENAI_MODEL=gpt-4o-mini
+
 # Set to true to refuse DB roles with rolsuper/rolbypassrls (recommended for runtime)
 REQUIRE_SAFE_DB_ROLE=false
