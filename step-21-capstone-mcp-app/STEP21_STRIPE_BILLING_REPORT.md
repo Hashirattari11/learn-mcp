@@ -136,6 +136,15 @@ All four tables have RLS enabled and forced with tenant policies on
     checkout event processed but **did not grant a plan**; duplicate ignored;
     subscription update/delete processed. The temporary secret was removed afterwards.
 
+## Stripe configuration status (2026-12-07)
+
+- Stripe CLI installed (`@stripe/cli` 1.56.0). The browser device login needed the account password, so a **claimable test sandbox** was provisioned with `stripe sandboxes create --from-git` (expires 2026-12-14; claim it in the Stripe Dashboard before then).
+- Three monthly USD prices created in the sandbox: Starter $19, Growth $49, Business $99 (price IDs are configured in the Worker secrets).
+- Webhook endpoint created for `https://learn-mcp-step-21-staging.hashirattari73.workers.dev/api/stripe/webhook` with 9 events (checkout completed/failed/expired, subscription created/updated/deleted, invoice paid/payment failed).
+- Staging Worker secrets set: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_STARTER`, `STRIPE_PRICE_GROWTH`, `STRIPE_PRICE_BUSINESS` (values never printed).
+- Verified live: billing API reports Stripe configured and all paid plans available; `POST /api/app/billing/checkout` created a real Checkout Session (`cs_test_...`, host `checkout.stripe.com`); real Stripe-signed webhook events (`customer.subscription.created`, `invoice.paid`) were received, signature-verified and processed.
+- Still not verified: completing a card payment in the browser, activating a subscription for a specific organization, and the Customer Portal (needs an existing Stripe customer). Live payments remain disabled.
+
 ## Remaining external requirements
 
 - Stripe account access (test-mode secret key) to create the products/prices and test a

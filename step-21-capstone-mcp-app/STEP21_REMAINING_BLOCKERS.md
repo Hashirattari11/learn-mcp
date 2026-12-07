@@ -3,7 +3,7 @@
 ## External / owner-dependent
 
 1. **MCP host session (HIGH).** OAuth dynamic client registration is fixed (201) and authorize redirects to sign-in, but completing the Claude/ChatGPT connection needs an interactive browser login and consent. No `claude.png` / `chatgpt.png` yet.
-2. **Stripe credentials (HIGH).** No Stripe test key or dashboard access here. Billing UI/API/webhook code and tests are complete; live Checkout, Portal and webhook delivery are unverified. Add `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_*` to staging (`npm run stripe:setup`, then `npm run stripe:push-secrets`).
+2. **Stripe (PARTIAL).** A claimable test sandbox is configured (expires 2026-12-14; claim it in the Stripe Dashboard). Monthly prices, webhook endpoint and staging secrets are set. Verified: Checkout session creation and real signed webhook delivery. Remaining: complete a card payment in the browser, activate a subscription for an org, test the Customer Portal, and do not enable live payments until the account is verified.
 3. **Neon credential rotation (MEDIUM).** A connection string appeared in local output in an earlier session. Owner action: rotate `stockroom_app_test` and update `DEV_NEON_URL`. Not done (explicitly out of scope in recent tasks).
 4. **Demo and defence videos (MEDIUM).** Not recorded. Recording plan: `STEP21_DEMO_AND_DEFENCE.md`.
 5. **Client validation.** Waived by the owner (2026-12-06).
