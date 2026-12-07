@@ -23,7 +23,7 @@ import {
   InventoryError,
 } from "./inventory-service";
 
-import { listCustomers, createCustomer, listSalesOrders, getSalesOrder, createSalesOrder, updateSalesOrderStatus, getSalesSummary } from "./sales-service";
+import { listCustomers, createCustomer, listSalesOrders, getSalesOrder, createSalesOrder, updateSalesOrder, updateSalesOrderStatus, getSalesSummary } from "./sales-service";
 import { createBillingPortalSession, createUpgradeCheckoutSession, getBillingPageData, isPaidPlan, type BillingDbEnv, type PaidPlanName } from "./billing";
 import { createSalesOrderPayment } from "./payments-service";
 import { askAssistant, getAssistantProvider, sanitizeHistory, type AssistantEnv } from "./assistant";
@@ -225,6 +225,7 @@ export async function handleAppApi(request: Request, authEnv: AuthEnv, auth: Aut
       if (method === "GET" && tail.length === 1) return json({ ok: true, data: await listSalesOrders(authEnv, tenant, { status: asString(url.searchParams.get("status")), limit: asInt(url.searchParams.get("limit")) }) });
       if (method === "POST" && tail.length === 1) return json({ ok: true, data: await createSalesOrder(authEnv, tenant, await readJson<any>(request)) }, 201);
       if (tail.length === 2 && method === "GET") return json({ ok: true, data: await getSalesOrder(authEnv, tenant, requireUuid(tail[1], 'id')) });
+      if (tail.length === 2 && method === "PATCH") return json({ ok: true, data: await updateSalesOrder(authEnv, tenant, requireUuid(tail[1], 'id'), await readJson<any>(request)) });
       if (tail.length === 3 && tail[2] === "status" && method === "POST") return json({ ok: true, data: await updateSalesOrderStatus(authEnv, tenant, requireUuid(tail[1], 'id'), await readJson<any>(request)) });
       if (tail.length === 3 && tail[2] === "pay" && method === "POST") return json({ ok: true, data: await createSalesOrderPayment(authEnv as BillingDbEnv, tenant, requireUuid(tail[1], 'id')) });
     }

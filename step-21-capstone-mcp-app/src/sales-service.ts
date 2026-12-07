@@ -130,6 +130,69 @@ export async function getSalesOrder(env: DbEnv, ctx: TenantContext, soId: string
   return tx(env, ctx, async (db) => getSalesOrderFromDb(db, soId));
 }
 
+type OrderItemInput = z.infer<typeof salesItemSchema>;
+
+async function insertOrderItems(db: Queryable, ctx: TenantContext, soId: string, items: OrderItemInput[]): Promise<void> {
+  for (const item of items) {
+    let itemName = item.name ?? null;
+    let sku = item.sku ?? null;
+    let isCatalog = false;
+    if (item.productId) {
+      const p = await db.query(`SELECT product_id, name, sku FROM products WHERE product_id = $1 AND active = TRUE`, [item.productId]);
+      if (!p.rows.length) throw new InventoryError("NOT_FOUND", "Active product not found for this company.", true);
+      const prod: any = p.rows[0];
+      itemName = prod.name; sku = prod.sku; isCatalog = true;
+    }
+    await db.query(
+      `INSERT INTO sales_order_items (org_id, so_item_id, so_id, product_id, item_name, sku, is_catalog_item, quantity, unit_price_cents)
+       VALUES ($1, gen_random_uuid(), $2,$3,$4,$5,$6,$7,$8)`,
+      [ctx.orgId, soId, item.productId ?? null, itemName, sku, isCatalog, item.quantity, item.unitPriceCents],
+    );
+  }
+}
+
+const updateSalesOrderSchema = z.object({
+  customerId: z.string().uuid().optional(),
+  customerName: z.string().trim().min(1).max(200).optional(),
+  customerEmail: z.string().trim().email().max(200).optional(),
+  customerPhone: z.string().trim().max(60).optional(),
+  shipTo: z.string().trim().max(500).optional(),
+  notes: z.string().trim().max(2000).optional(),
+  discountCents: z.number().int().min(0).max(100000000).optional(),
+  taxCents: z.number().int().min(0).max(100000000).optional(),
+  items: z.array(salesItemSchema).min(1).max(100).optional(),
+});
+
+/** Edits a draft order. Items are replaced atomically; stock is untouched. */
+export async function updateSalesOrder(env: DbEnv, ctx: TenantContext, soId: string, raw: unknown) {
+  const input = updateSalesOrderSchema.parse(raw);
+  return tx(env, ctx, async (db) => {
+    const cur = await db.query(`SELECT * FROM sales_orders WHERE so_id = $1 FOR UPDATE`, [soId]);
+    if (!cur.rows.length) throw new InventoryError("NOT_FOUND", "Sales order not found.", true);
+    const so: any = cur.rows[0];
+    if (String(so.status) !== "draft") throw new InventoryError("INVALID_TRANSITION", "Only a draft order can be edited.", true);
+    if (so.payment_status === "paid") throw new InventoryError("CONFLICT", "A paid order cannot be edited.", true);
+    if (input.customerId) {
+      const c = await db.query(`SELECT customer_id FROM customers WHERE customer_id = $1`, [input.customerId]);
+      if (!c.rows.length) throw new InventoryError("NOT_FOUND", "Customer not found for this company.", true);
+    }
+    await db.query(
+      `UPDATE sales_orders SET customer_id=COALESCE($2,customer_id), contact_email=COALESCE($3,contact_email),
+         contact_phone=COALESCE($4,contact_phone), ship_to=COALESCE($5,ship_to), notes=COALESCE($6,notes),
+         discount_cents=COALESCE($7,discount_cents), tax_cents=COALESCE($8,tax_cents), updated_at=now() WHERE so_id=$1`,
+      [soId, input.customerId ?? null, input.customerEmail ?? null, input.customerPhone ?? null, input.shipTo ?? null, input.notes ?? null, input.discountCents ?? null, input.taxCents ?? null],
+    );
+    if (input.items) {
+      await db.query(`DELETE FROM sales_order_items WHERE so_id = $1`, [soId]);
+      await insertOrderItems(db, ctx, soId, input.items);
+    }
+    await db.query(
+      `INSERT INTO sales_order_status_history (org_id, so_id, from_status, to_status, note, changed_by_user_id) VALUES ($1,$2,'draft','draft',$3,$4)`,
+      [ctx.orgId, soId, "Order edited", ctx.userId]);
+    return getSalesOrderFromDb(db, soId);
+  });
+}
+
 export async function createSalesOrder(env: DbEnv, ctx: TenantContext, raw: unknown) {
   const input = createSalesOrderSchema.parse(raw);
   return tx(env, ctx, async (db) => {
@@ -160,22 +223,7 @@ export async function createSalesOrder(env: DbEnv, ctx: TenantContext, raw: unkn
     );
     const soRow: any = so.rows[0];
 
-    for (const item of input.items) {
-      let itemName = item.name ?? null;
-      let sku = item.sku ?? null;
-      let isCatalog = false;
-      if (item.productId) {
-        const p = await db.query(`SELECT product_id, name, sku FROM products WHERE product_id = $1 AND active = TRUE`, [item.productId]);
-        if (!p.rows.length) throw new InventoryError("NOT_FOUND", "Active product not found for this company.", true);
-        const prod: any = p.rows[0];
-        itemName = prod.name; sku = prod.sku; isCatalog = true;
-      }
-      await db.query(
-        `INSERT INTO sales_order_items (org_id, so_item_id, so_id, product_id, item_name, sku, is_catalog_item, quantity, unit_price_cents)
-         VALUES ($1, gen_random_uuid(), $2,$3,$4,$5,$6,$7,$8)`,
-        [ctx.orgId, soRow.so_id, item.productId ?? null, itemName, sku, isCatalog, item.quantity, item.unitPriceCents],
-      );
-    }
+    await insertOrderItems(db, ctx, soRow.so_id, input.items);
     await db.query(
       `INSERT INTO sales_order_status_history (org_id, so_id, from_status, to_status, note, changed_by_user_id) VALUES ($1,$2,NULL,'draft',$3,$4)`,
       [ctx.orgId, soRow.so_id, "Order created", ctx.userId],

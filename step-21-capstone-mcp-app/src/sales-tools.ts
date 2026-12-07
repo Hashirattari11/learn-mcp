@@ -4,7 +4,7 @@ import { untrustedDataBlock } from "./security";
 import type { DbEnv } from "./db/pg-client";
 import type { TenantContext } from "./tenant";
 import { InventoryError, safeError } from "./inventory-service";
-import { createSalesOrder, getSalesOrder, listSalesOrders, updateSalesOrderStatus } from "./sales-service";
+import { createSalesOrder, getSalesOrder, listSalesOrders, updateSalesOrder, updateSalesOrderStatus } from "./sales-service";
 
 type ToolResponse = { content: Array<{ type: "text"; text: string }>; structuredContent?: Record<string, unknown>; isError?: boolean };
 
@@ -69,6 +69,24 @@ export function registerSalesTools(server: McpServer, ctx: TenantContext, env: D
     outputSchema: { result: z.record(z.string(), z.unknown()) },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   }, async (args) => { try { return ok("Customer order created.", await createSalesOrder(env, ctx, args)); } catch (e) { return fail(e); } });
+
+  server.registerTool("update_customer_order", {
+    title: "Update customer order",
+    description: "Edit a DRAFT customer order (customer/contact/shipping fields, notes, discount, tax and optionally replace all items). Stock is untouched. Confirmed orders must be changed through status transitions instead.",
+    inputSchema: {
+      soId: id,
+      customerId: z.string().uuid().optional(),
+      customerEmail: z.string().email().max(200).optional(),
+      customerPhone: z.string().max(60).optional(),
+      shipTo: z.string().max(500).optional(),
+      notes: z.string().max(2000).optional(),
+      discountCents: z.number().int().min(0).optional(),
+      taxCents: z.number().int().min(0).optional(),
+      items: z.array(orderItem).min(1).max(100).optional(),
+    },
+    outputSchema: { result: z.record(z.string(), z.unknown()) },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  }, async ({ soId, ...rest }) => { try { return ok("Customer order updated.", await updateSalesOrder(env, ctx, soId, rest)); } catch (e) { return fail(e); } });
 
   server.registerTool("update_customer_order_status", {
     title: "Update customer order status",
