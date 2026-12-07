@@ -71,7 +71,7 @@ export function getAssistantProvider(env: AssistantEnv): AssistantProvider | nul
 
   // Replicate: generic text models through the predictions API, polled until done.
   if (env.REPLICATE_API_TOKEN && (explicit === "" || explicit === "replicate")) {
-    const model = env.REPLICATE_MODEL || "meta/meta-llama-3-70b-instruct";
+    const model = env.REPLICATE_MODEL || "meta/meta-llama-3-8b-instruct";
     return {
       id: `replicate:${model}`,
       async chat(messages) {
