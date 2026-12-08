@@ -49,7 +49,8 @@ describe("assistant history sanitization", () => {
     ]);
     expect(out.length).toBe(3);
     expect(out[0]).toEqual({ role: "user", content: "hi" });
-    expect(out[2].content.length).toBe(4000);
+    // 2000-char cap keeps the history inside an 8k-context model.
+    expect(out[2].content.length).toBe(2000);
   });
 
   it("rejects non-arrays and empty content", () => {
