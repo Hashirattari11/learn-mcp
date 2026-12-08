@@ -129,7 +129,7 @@ I would sell the **weekly reorder review** first: for a small distributor with 1
 
 ## Claude / ChatGPT test evidence
 
-- Claude / Claude Desktop: **NOT VERIFIED** in this environment (no claude.png).
+- Claude / Claude Desktop: owner supplied three screenshots in this folder (`claude.png`, `claude (1).png`, `claude (2).png`). The authenticated host connection itself was not executed by the agent, so tool execution in Claude remains unverified by me.
 - ChatGPT custom MCP server: **NOT VERIFIED** in this environment (no chatgpt.png).
 - What was verified: the deployed `/mcp` endpoint responds and rejects unauthenticated calls (401), and all host-independent behavior is covered by local tests.
 
