@@ -1,5 +1,5 @@
 import { createAuth, getAuthDb, type AuthEnv } from "./auth";
-import { resolveTenant } from "./tenant";
+import { isAdmin, resolveTenant } from "./tenant";
 import {
   createProduct,
   createPurchaseOrder,
@@ -27,6 +27,7 @@ import {
 import { listCustomers, createCustomer, listSalesOrders, getSalesOrder, createSalesOrder, updateSalesOrder, updateSalesOrderStatus, getSalesSummary } from "./sales-service";
 import { createBillingPortalSession, createUpgradeCheckoutSession, getBillingPageData, isPaidPlan, type BillingDbEnv, type PaidPlanName } from "./billing";
 import { createSalesOrderPayment } from "./payments-service";
+import { inviteMember, removeMember } from "./company-tools";
 import { askAssistant, getAssistantProvider, sanitizeHistory, type AssistantEnv } from "./assistant";
 
 type Auth = ReturnType<typeof createAuth>;
@@ -254,6 +255,36 @@ export async function handleAppApi(request: Request, authEnv: AuthEnv, auth: Aut
           console.error("assistant.provider_error", { detail });
           return json({ ok: false, error: { code: "AI_PROVIDER_ERROR", message: `The AI provider could not answer: ${detail}` } }, 502);
         }
+      }
+    }
+
+    // TEAM (members of the signed-in organization)
+    if (tail[0] === "team") {
+      const authDb = getAuthDb(authEnv);
+      if (method === "GET" && tail.length === 1) {
+        const rows = await authDb.prepare(
+          `SELECT m.id, m."userId", m.role, m."createdAt", u.email, u.name FROM "member" m JOIN "user" u ON u.id = m."userId" WHERE m."organizationId" = ? ORDER BY m."createdAt" ASC`,
+        ).bind(tenant.orgId).all();
+        return json({ ok: true, data: rows.results });
+      }
+      if (method === "POST" && tail[1] === "invite" && tail.length === 2) {
+        if (!isAdmin(tenant)) return json({ ok: false, error: { code: "FORBIDDEN", message: "Only an owner or admin can invite members." } }, 403);
+        const body = await readJson<any>(request);
+        const email = asString(body?.email);
+        const role = asString(body?.role) || "member";
+        if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ ok: false, error: { code: "VALIDATION", message: "A valid email is required." } }, 400);
+        if (!["member", "admin", "owner"].includes(role)) return json({ ok: false, error: { code: "VALIDATION", message: "Invalid role." } }, 400);
+        const r = await inviteMember(authDb as any, tenant.orgId, email, role, tenant.userId);
+        if (r.isError) return json({ ok: false, error: { code: "INVITE_FAILED", message: r.content[0]?.text ?? "Invite failed." } }, 400);
+        return json({ ok: true, data: r.structuredContent });
+      }
+      if (method === "DELETE" && tail[1] === "members" && tail[2] && tail.length === 3) {
+        if (!isAdmin(tenant)) return json({ ok: false, error: { code: "FORBIDDEN", message: "Only an owner or admin can remove members." } }, 403);
+        const target = tail[2];
+        if (target === tenant.userId) return json({ ok: false, error: { code: "VALIDATION", message: "You cannot remove yourself." } }, 400);
+        const r = await removeMember(authDb as any, tenant.orgId, target);
+        if (r.isError) return json({ ok: false, error: { code: "REMOVE_FAILED", message: r.content[0]?.text ?? "Remove failed." } }, 400);
+        return json({ ok: true, data: r.structuredContent });
       }
     }
 

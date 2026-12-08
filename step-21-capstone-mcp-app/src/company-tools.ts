@@ -140,9 +140,10 @@ export async function inviteMember(
   orgId: string,
   email: string,
   role: string,
+  inviterId: string,
 ): Promise<ToolResponse> {
   const existing = await db
-    .prepare(`SELECT id FROM "member" WHERE "organizationId" = ? AND "userId" = ?`)
+    .prepare(`SELECT m.id FROM "member" m JOIN "user" u ON u.id = m."userId" WHERE m."organizationId" = ? AND u.email = ?`)
     .bind(orgId, email)
     .first();
   if (existing) {
@@ -150,16 +151,15 @@ export async function inviteMember(
   }
   const id = `invitation_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
   const now = new Date().toISOString();
+  const expires = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
   await db
-    .batch([
-      db
-        .prepare(
-          `INSERT INTO "invitation" ("id","organizationId","email","role","status","createdAt","updatedAt")
-           VALUES (?,?,?,?,?, ?, ?)`,
-        )
-        .bind(id, orgId, email, role, "pending", now, now),
-    ]);
-  return ok("Invitation sent.", { result: { orgId, email, role } });
+    .prepare(
+      `INSERT INTO "invitation" ("id","organizationId","email","role","status","expiresAt","inviterId","createdAt")
+       VALUES (?,?,?,?,?,?,?,?)`,
+    )
+    .bind(id, orgId, email, role, "pending", expires, inviterId, now)
+    .run();
+  return ok("Invitation created.", { result: { orgId, email, role } });
 }
 
 /** Admin-only remove member: the removed person loses access on their next call. */
@@ -285,7 +285,7 @@ export function registerCompanyTools(
     async ({ email, role }) => {
       const limit = await checkWriteLimit(env, ctx);
       if (!limit.allowed) return rateLimitError(limit);
-      const { getAuthDb } = await import('./auth'); const response = await inviteMember(getAuthDb(env as any) as any, ctx.orgId, email, role);
+      const { getAuthDb } = await import('./auth'); const response = await inviteMember(getAuthDb(env as any) as any, ctx.orgId, email, role, ctx.userId);
       return response;
     },
   );

@@ -201,15 +201,28 @@ export function renderMcpToolsPage(origin: string): string {
 }
 
 export function renderTeamPage(orgName: string, role: string, email: string): string {
-  return `${pageHeader("Workspace", "Team & Administration", "Organization membership is managed by the existing Better Auth organization system.", "")}
-  <section class="section-card"><div class="section-body">
-    <div class="grid-form">
-      <div class="field"><span class="muted">Organization</span><div>${esc(orgName)}</div></div>
-      <div class="field"><span class="muted">Your role</span><div>${esc(role)}</div></div>
-      <div class="field"><span class="muted">Signed in as</span><div>${esc(email)}</div></div>
-    </div>
-    <div class="notice" style="display:block;margin-top:16px;background:#f8fafc;border:1px solid #e6eaf1;color:#55657a;">Member invitation/management UI is not fully exposed in this Step 21 staging build. Auth/org membership remains handled by existing Better Auth + DB data; no second auth system.</div>
-  </div></section>`;
+  const canManage = ["owner", "admin"].includes(String(role).split(",").map((r) => r.trim().toLowerCase()).join(",")) || String(role).toLowerCase().split(",").map((r) => r.trim()).includes("admin") || String(role).toLowerCase().split(",").map((r) => r.trim()).includes("owner");
+  return `${pageHeader("Workspace", "Team & Administration", "Members of this organization. Invitations are handled by Better Auth.", "")}
+  <div id="msg" class="notice" style="display:none;margin-bottom:16px;"></div>
+  <section class="section-card" style="margin-bottom:18px;"><div class="section-head"><div><h2 class="section-title">Members</h2><p class="section-sub">Organization: ${esc(orgName)} · Your role: ${esc(role)}</p></div></div>
+  <div class="section-body"><div class="table-wrap"><table class="table"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Joined</th><th>Action</th></tr></thead><tbody id="memberRows"><tr><td colspan="5" class="table-empty">Loading...</td></tr></tbody></table></div></div></section>
+  <section class="section-card" id="inviteCard" ${canManage ? "" : 'style="display:none"'}>
+    <div class="section-head"><div><h2 class="section-title">Invite a member</h2><p class="section-sub">The invited person joins when they sign up with this email.</p></div></div>
+    <div class="section-body"><form id="inviteForm" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;">
+      <label class="field" style="flex:1;min-width:220px;">Email<input id="inviteEmail" class="input" type="email" required></label>
+      <label class="field">Role<select id="inviteRole" class="input"><option value="member">Member</option><option value="admin">Admin</option></select></label>
+      <button class="btn btn-primary" type="submit">Create invitation</button>
+    </form></div>
+  </section>
+  <style>.input{height:38px;padding:8px 12px;border:1px solid #d7deea;border-radius:10px;background:#fff;font:inherit;font-size:14px;color:#1f2937;width:100%}.field{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:#425166}</style>
+  <script>${base}
+  const msg=document.getElementById('msg'); const me=${JSON.stringify(email)}; const canManage=${canManage ? "true" : "false"};
+  function badge(r){ return '<span class="badge badge-neutral">'+esc(r)+'</span>'; }
+  async function load(){ const body=document.getElementById('memberRows'); try{ const rows=await api('/api/app/team'); body.innerHTML=rows.map(m=>'<tr><td><strong>'+esc(m.name||'-')+'</strong></td><td>'+esc(m.email)+'</td><td>'+badge(m.role)+'</td><td>'+esc(String(m.createdAt||'').slice(0,10))+'</td><td>'+(canManage && m.email!==me ? '<button class="btn" data-remove="'+esc(m.userId)+'" data-email="'+esc(m.email)+'">Remove</button>' : (m.email===me?'<span class="muted">You</span>':'-'))+'</td></tr>').join('') || '<tr><td colspan="5" class="table-empty">No members.</td></tr>'; }catch(e){ body.innerHTML='<tr><td colspan="5" class="table-empty">Could not load members.</td></tr>'; showMsg(msg,e.message,false);} }
+  document.getElementById('memberRows').addEventListener('click', async (e)=>{ const b=e.target.closest('[data-remove]'); if(!b) return; if(!confirm('Remove '+b.getAttribute('data-email')+' from this workspace?')) return; b.disabled=true; try{ await api('/api/app/team/members/'+encodeURIComponent(b.getAttribute('data-remove')),{method:'DELETE'}); showMsg(msg,'Member removed.',true); load(); }catch(err){ showMsg(msg,err.message,false); b.disabled=false; } });
+  const form=document.getElementById('inviteForm'); if(form) form.addEventListener('submit', async (e)=>{ e.preventDefault(); const btn=form.querySelector('button'); btn.disabled=true; try{ await api('/api/app/team/invite',{method:'POST',body:JSON.stringify({email:document.getElementById('inviteEmail').value.trim(),role:document.getElementById('inviteRole').value})}); form.reset(); showMsg(msg,'Invitation created.',true); }catch(err){ showMsg(msg,err.message,false); } finally{ btn.disabled=false; } });
+  load();
+  </script>`;
 }
 
 export function renderSettingsPage(orgName: string, orgId: string): string {
