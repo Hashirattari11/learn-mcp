@@ -140,6 +140,14 @@ function safeTarget(data){
 async function signInPage(request: Request, auth: Auth): Promise<Response> {
   const session = await auth.api.getSession({ headers: request.headers });
   if (session?.user !== undefined && session.user !== null) {
+    // A host OAuth flow can land here while the browser is already signed in.
+    // Continue to the authorize endpoint (with its signed params) instead of
+    // dead-ending on "Already signed in" - otherwise no consent or token
+    // is ever issued and the connector shows no OAuth prompt.
+    const url = new URL(request.url);
+    if (url.searchParams.has('sig') || url.searchParams.has('oauth_query')) {
+      return Response.redirect(`${url.origin}/api/auth/oauth2/authorize${url.search}`, 302);
+    }
     return htmlResponse(`<!doctype html><html lang="en"><head><meta charset="utf-8">
 <title>Stockroom</title><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>body{font-family:system-ui,sans-serif;max-width:28rem;margin:4rem auto;padding:1rem}

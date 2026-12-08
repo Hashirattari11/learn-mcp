@@ -44,7 +44,6 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     label: "AI & MCP",
     items: [
-      { label: "AI Assistant", href: "/app/ai-assistant", icon: "bot", group: "AI & MCP", implemented: true, description: "Ask about your workspace data" },
       { label: "MCP Tools", href: "/app/mcp-tools", icon: "plug", group: "AI & MCP", implemented: true, description: "MCP endpoint, Claude connection and tools" },
     ],
   },

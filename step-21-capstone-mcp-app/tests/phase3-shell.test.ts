@@ -19,7 +19,7 @@ describe("Phase 3 navigation", () => {
   it("marks implemented pages and keeps routes resolvable", () => {
     const items = flattenNav();
     expect(items.length).toBeGreaterThan(5);
-    const implemented = ["/app/dashboard","/app/analytics","/app/sales","/app/orders","/app/products","/app/stock-levels","/app/stock-movements","/app/low-stock","/app/suppliers","/app/purchase-orders","/app/reorder","/app/ai-assistant","/app/mcp-tools","/app/team","/app/billing","/app/settings"];
+    const implemented = ["/app/dashboard","/app/analytics","/app/sales","/app/orders","/app/products","/app/stock-levels","/app/stock-movements","/app/low-stock","/app/suppliers","/app/purchase-orders","/app/reorder","/app/mcp-tools","/app/team","/app/billing","/app/settings"];
     for (const href of implemented) {
       const item = findNavItem(href);
       expect(item, href).toBeTruthy();
@@ -50,7 +50,7 @@ describe("Phase 3 shell", () => {
     expect(html).toContain('href="/app/products"');
     expect(html).toContain("Stockroom Assistant");
     expect(html).toContain('id="chatFab"');
-    expect(html).toContain('href="/app/ai-assistant"');
+    expect(html).not.toContain('href="/app/ai-assistant"');
   });
 
   it("renders coming-soon placeholder without fake actions", () => {
