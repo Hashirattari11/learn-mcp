@@ -554,11 +554,29 @@ const APP_JS = `
         addMsg(rows.length ? 'Products (' + rows.length + '):\\n' + rows.slice(0, 10).map(r => '- ' + r.name + ' (SKU ' + r.sku + ')').join('\\n') : 'No products yet.', 'bot');
         return;
       }
-      addMsg('I can answer questions about low stock, purchase orders, sales orders, stock movements, products and suppliers. This chat reads your real workspace data; no AI model is connected in this build.', 'bot');
+      await chatAskAi(text);
     } catch (err) {
       addMsg('Could not load data: ' + (err && err.message ? err.message : 'Request failed'), 'bot');
     }
   }
+  // Free-form questions go to the AI assistant (company-scoped, read-only).
+  const aiHistory = [];
+  async function chatAskAi(text) {
+    aiHistory.push({ role: 'user', content: text });
+    while (aiHistory.length > 8) aiHistory.shift();
+    try {
+      const res = await fetch('/api/app/assistant', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: aiHistory }) });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data || data.ok === false) throw new Error((data && data.error && data.error.message) || 'The AI assistant is not available.');
+      const answer = String(data.data.answer || '').trim() || 'No answer returned.';
+      aiHistory.push({ role: 'assistant', content: answer });
+      addMsg(answer, 'bot');
+    } catch (err) {
+      aiHistory.pop();
+      addMsg((err && err.message ? err.message : 'The AI assistant is not available.') + ' You can still ask about low stock, purchase orders, sales orders, stock movements, products or suppliers.', 'bot');
+    }
+  }
+
   chatForm && chatForm.addEventListener('submit', (e) => {
     e.preventDefault();
     const text = (chatInput.value || '').trim();
@@ -619,12 +637,12 @@ export function renderAppShell(opts: ShellOptions): string {
       <div class="chat-head">
         <div>
           <div class="chat-title">Stockroom Assistant</div>
-          <div class="chat-sub">Answers from your real workspace data · no AI model connected</div>
+          <div class="chat-sub">Answers from your real workspace data · AI when configured</div>
         </div>
         <button class="chat-close" type="button" id="chatClose" aria-label="Close chat">✕</button>
       </div>
       <div class="chat-body" id="chatBody">
-        <div class="chat-msg bot">Hi! I can answer questions about your workspace data: low stock, purchase orders, sales orders, stock movements, products and suppliers. Try a chip below or type a question.</div>
+        <div class="chat-msg bot">Hi! Ask me anything about your workspace: stock, products, orders, suppliers or purchase orders. Quick chips use real data; free-form questions go to the AI assistant when it is configured.</div>
       </div>
       <div class="chat-chips">
         <button class="chat-chip" type="button" data-chat-q="low">Low stock</button>
