@@ -335,7 +335,7 @@ export async function listStockMovements(env: DbEnv, ctx: TenantContext, opts: {
 export async function getInventoryDashboardSummary(env: DbEnv, ctx: TenantContext, opts: { movementLimit?: number } = {}) {
   return tenantTx(env, ctx, async (tx) => {
     const movementLimit = Math.min(Math.max(opts.movementLimit ?? 5, 1), 20);
-    const [products, suppliers, lowStock, openPos, recentMovements] = await Promise.all([
+    const [products, suppliers, lowStock, openPos, recentMovements, recentPos] = await Promise.all([
       tx.query(`SELECT COUNT(*)::int AS count FROM products WHERE active = TRUE`),
       tx.query(`SELECT COUNT(*)::int AS count FROM suppliers WHERE active = TRUE`),
       tx.query(`SELECT COUNT(*)::int AS count FROM (
@@ -350,6 +350,10 @@ export async function getInventoryDashboardSummary(env: DbEnv, ctx: TenantContex
       tx.query(`SELECT m.movement_id, m.product_id, m.movement_type, m.quantity, m.occurred_at, m.created_at, p.name, p.sku
         FROM stock_movements m LEFT JOIN products p ON p.product_id = m.product_id
         ORDER BY m.occurred_at DESC LIMIT $1`, [movementLimit]),
+      tx.query(`SELECT po.po_number, s.name AS supplier, po.status,
+          COALESCE((SELECT SUM(poi.line_total_cents)::int FROM purchase_order_items poi WHERE poi.po_id = po.po_id), 0) AS total_cents
+        FROM purchase_orders po LEFT JOIN suppliers s ON s.supplier_id = po.supplier_id
+        ORDER BY po.created_at DESC LIMIT $1`, [movementLimit]),
     ]);
 
     const lowStockRows = await tx.query(`SELECT p.product_id, p.sku, p.name, p.reorder_point, p.reorder_qty, p.supplier_id,
@@ -369,6 +373,7 @@ export async function getInventoryDashboardSummary(env: DbEnv, ctx: TenantContex
       openPurchaseOrdersCount: Number(openPos.rows[0]?.count ?? 0),
       recentMovements: recentMovements.rows,
       lowStock: lowStockRows.rows,
+      recentPurchaseOrders: recentPos.rows,
     };
   });
 }

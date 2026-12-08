@@ -1,8 +1,10 @@
 import { createAuth, getAuthDb, type AuthEnv } from "./auth";
-import { resolveTenant } from "./tenant";
+import { resolveTenant, type TenantContext } from "./tenant";
 import { renderAccessDeniedPage, renderAppShell, renderComingSoonPage, type AppUser, type AppWorkspace } from "./ui/app-shell";
 import { findNavItem } from "./ui/nav";
 import { renderDashboardContent, type DashboardData } from "./ui/dashboard-page";
+import { getInventoryDashboardSummary } from "./inventory-service";
+import type { DbEnv } from "./db/pg-client";
 import { renderLowStockPage, renderProductsPage, renderPurchaseOrdersPage, renderReorderPage, renderStockLevelsPage, renderStockMovementsPage, renderSuppliersPage } from "./ui/inventory-pages";
 import { renderAnalyticsPage, renderSalesPage, renderOrdersPage, renderMcpToolsPage, renderTeamPage, renderSettingsPage, renderBillingPage, renderAiAssistantPage } from "./ui/extra-pages";
 
@@ -38,80 +40,37 @@ async function getWorkspaceName(db: any, orgId: string): Promise<string> {
   return "Stockroom Workspace";
 }
 
-async function loadDashboardData(env: unknown, orgId: string): Promise<DashboardData> {
-  const hyperdrive = (env as { HYPERDRIVE?: { connectionString?: string } })?.HYPERDRIVE;
-  const connectionString = hyperdrive?.connectionString;
-  if (!connectionString) {
-    return { connected: false, error: "database connection is not configured" };
-  }
-
+async function loadDashboardData(env: DbEnv, tenant: TenantContext): Promise<DashboardData> {
   try {
-    const pg = await import("pg");
-    const client = new pg.Client({ connectionString });
-    await client.connect();
-    try {
-      // Set tenant context for RLS. Use parameterized set_config.
-      await client.query("select set_config('app.tenant_id', $1, true)", [orgId]);
-
-      const [products, lowStock, suppliers, openPos, movements, lowStockItems, recentPos] = await Promise.all([
-        client.query("select count(*)::int as count from products where active = true"),
-        client.query("select count(*)::int as count from inventory_levels il join products p on p.id = il.product_id where p.active = true and il.on_hand <= p.reorder_point"),
-        client.query("select count(*)::int as count from suppliers"),
-        client.query("select count(*)::int as count from purchase_orders where status in ('draft','submitted','partially_received','approved')"),
-        client.query(
-          `select sm.id::text as id, p.name as product, sm.movement_type as type, sm.quantity::int as quantity, sm.created_at
-           from stock_movements sm join products p on p.id = sm.product_id
-           order by sm.created_at desc limit 5`,
-        ),
-        client.query(
-          `select p.name, p.sku, il.on_hand::int as on_hand, p.reorder_point::int as reorder_point
-           from inventory_levels il join products p on p.id = il.product_id
-           where p.active = true and il.on_hand <= p.reorder_point
-           order by il.on_hand asc, p.name asc limit 5`,
-        ),
-        client.query(
-          `select po.po_number, s.name as supplier, po.status, po.total_amount::text as total
-           from purchase_orders po join suppliers s on s.id = po.supplier_id
-           order by po.created_at desc limit 5`,
-        ),
-      ]);
-
-      return {
-        connected: true,
-        products: Number(products.rows[0]?.count ?? 0),
-        lowStock: Number(lowStock.rows[0]?.count ?? 0),
-        suppliers: Number(suppliers.rows[0]?.count ?? 0),
-        openPurchaseOrders: Number(openPos.rows[0]?.count ?? 0),
-        recentMovements: movements.rows.map((r: any) => ({
-          id: String(r.id),
-          product: String(r.product),
-          type: String(r.type),
-          quantity: Number(r.quantity),
-          created_at: new Date(r.created_at).toISOString(),
-        })),
-        lowStockItems: lowStockItems.rows.map((r: any) => ({
-          name: String(r.name),
-          sku: String(r.sku),
-          on_hand: Number(r.on_hand),
-          reorder_point: Number(r.reorder_point),
-        })),
-        recentPurchaseOrders: recentPos.rows.map((r: any) => ({
-          po_number: String(r.po_number),
-          supplier: String(r.supplier),
-          status: String(r.status),
-          total: String(r.total),
-        })),
-      };
-    } finally {
-      await client.end().catch(() => {});
-    }
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "unknown error";
-    // Do not leak internals; give a safe generic message.
-    const safe = /connect|timeout|hyperdrive|database|auth/i.test(message)
-      ? "database connection unavailable"
-      : "could not load dashboard data";
-    return { connected: false, error: safe };
+    const summary = await getInventoryDashboardSummary(env, tenant, { movementLimit: 5 });
+    return {
+      connected: true,
+      products: summary.productsCount,
+      lowStock: summary.lowStockCount,
+      suppliers: summary.suppliersCount,
+      openPurchaseOrders: summary.openPurchaseOrdersCount,
+      recentMovements: (summary.recentMovements as any[]).map((r) => ({
+        id: String(r.movement_id ?? ""),
+        product: String(r.name ?? r.product_id ?? "Unknown product"),
+        type: String(r.movement_type),
+        quantity: Number(r.quantity),
+        created_at: new Date(r.occurred_at ?? r.created_at ?? Date.now()).toISOString(),
+      })),
+      lowStockItems: (summary.lowStock as any[]).map((r) => ({
+        name: String(r.name),
+        sku: String(r.sku),
+        on_hand: Number(r.on_hand),
+        reorder_point: Number(r.reorder_point),
+      })),
+      recentPurchaseOrders: (summary.recentPurchaseOrders as any[]).map((r) => ({
+        po_number: String(r.po_number),
+        supplier: String(r.supplier ?? "-"),
+        status: String(r.status),
+        total: (Number(r.total_cents) / 100).toFixed(2),
+      })),
+    };
+  } catch {
+    return { connected: false, error: "database connection unavailable" };
   }
 }
 
@@ -154,7 +113,7 @@ export async function handleAppRequest(request: Request, authEnv: AuthEnv, auth:
   }
 
   if (pathname === "/app/dashboard") {
-    const data = await loadDashboardData(authEnv, tenant.orgId);
+    const data = await loadDashboardData(authEnv, tenant);
     return html(
       renderAppShell({
         title: "Dashboard",
